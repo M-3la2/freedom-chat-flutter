@@ -1,32 +1,67 @@
-# 💬 Freedom Chat — Modern Cross-Platform AI Messaging App
+# 💬 Freedom Chat — Real-Time Distributed Chat, WebRTC Calls, Stories & AI Assistant
 
-A sleek, responsive **Flutter** chat & messaging app built with a clean **Swiss Minimalist** UI, full **Light & Dark themes**, **multimodal AI replies** (English & Egyptian Arabic), **live voice recording & playback**, **WhatsApp-style stickers**, **file & photo sharing**, and **automatic local persistence**.
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-Firebase%20Hosting-2563EB?style=for-the-badge&logo=firebase&logoColor=white)](https://chat-app-52efd.firebaseapp.com)
+[![Flutter](https://img.shields.io/badge/Flutter-3.x-02569B?style=for-the-badge&logo=flutter&logoColor=white)](https://flutter.dev)
+[![Firebase](https://img.shields.io/badge/Firebase-Auth%20%26%20Firestore-FFCA28?style=for-the-badge&logo=firebase&logoColor=black)](https://firebase.google.com)
+[![WebRTC](https://img.shields.io/badge/WebRTC-Live%20Audio%20%26%20Video-10B981?style=for-the-badge&logo=webrtc&logoColor=white)](https://webrtc.org)
+
+A modern, cross-platform **Flutter** real-time messaging application powered by **Firebase Auth**, **Cloud Firestore**, **WebRTC (P2P Audio & Video)**, **WhatsApp-style 24-hour Stories**, and a built-in **Gemini AI Assistant** (English & Egyptian Arabic) — designed with a clean **Swiss Minimalist Light & Dark UI** for **Web, macOS, iOS, and Android**.
+
+🌐 **Try it Live:** [https://chat-app-52efd.firebaseapp.com](https://chat-app-52efd.firebaseapp.com) (also available at [https://chat-app-52efd.web.app](https://chat-app-52efd.web.app))
 
 ---
 
 ## ✨ Key Features
 
-- **Adaptive Desktop & Mobile UI**
-  - **Desktop / Tablet (≥ 840px):** Split-pane workspace with a sleek navigation rail, searchable conversation list, and live side-by-side chat pane.
-  - **Mobile (< 840px):** Clean bottom navigation bar across **Chats**, **People**, **Calls**, and **Profile**.
-  - Instant **Light / Dark / System** theme switching with high-contrast semantic color tokens.
-- **Smart Multimodal AI Conversations (English & Egyptian Arabic — مصري)**
-  - Supports **Gemini (`gemini-3.5-flash-lite`)** via your own API key (configured directly inside the **Profile** tab) — understands text, **recorded voice notes**, **photos**, and **stickers**.
-  - Supports local **Ollama** chat models and a natural built-in offline responder.
-  - Per-chat language selector (**Auto** / **English** / **مصري**) and contact personality presets.
-- **Rich Messaging Experience**
-  - **Live Voice Messages:** Record directly from your microphone with a live timer and play back inside chat bubbles with real-time progress.
-  - **WhatsApp-Style Stickers:** 18 custom vector SVG stickers across *Reactions*, *مصري*, and *Fun* packs.
-  - **Full Emoji Picker:** 400+ categorized emojis across 8 categories.
-  - **File & Photo Sharing:** Pick any file or photo from your computer with full-screen photo preview and file cards.
-  - **Quick Replies:** One-tap quick messages in both English and Egyptian Arabic.
-  - **Smart Chat Ordering:** Active conversations automatically bump to the top (below pinned chats).
-- **Full Profile & Contact Controls**
-  - **Sign In & Sign Up** flows with validation and an optional **Complete Your Profile** onboarding step.
-  - **12 Custom AI Vector Avatars** plus custom photo upload from your computer.
-  - **Contact Profile Sheet:** Edit contact name, avatar, bio, phone, email, personality, and language — plus **Pin**, **Mute**, **Block/Unblock**, **Clear Chat**, and **Delete Chat**.
-- **Automatic Local Persistence**
-  - All messages, voice recordings, contacts, call history, accounts, theme preferences, and profile edits are saved locally and restored automatically on restart.
+### 🔥 Real-Time Distributed Messaging (Firebase Cloud Firestore)
+- **User Discovery & Friend Requests:** Add real registered users by **email** or **`@username`**, send/accept/decline friend requests, and open instant 1-to-1 cloud chatrooms.
+- **Group Chats & Full Group Controls (`Group Settings`):**
+  - Create groups with multiple users (3+ members) via selection or email/`@username` search.
+  - Edit **group name**, **group description**, **custom group photo**, or **AI avatar**.
+  - **Add or remove members** live and **delete groups** (with confirmation and full message cleanup).
+- **WhatsApp-Style Messaging UX:**
+  - **Live Typing Indicator:** Real-time `<Name> is typing...` presence in both 1-to-1 chats and groups.
+  - **Blue Double-Tick Read Receipts (`✓✓`):** Timestamps on every bubble with live grey → sky-blue read status (`seenBy`).
+  - **Emoji Reactions (`👍 ❤️ 😂 😮 😢 🙏`):** React to any message with live aggregated reaction pills.
+  - **Quoted Replies (`Reply`):** Reply to any specific message with an inline quoted preview box.
+  - **Delete for Everyone:** Soft-delete messages across all connected clients (`🚫 This message was deleted`).
+  - **In-Chat Message Search:** Filter messages, senders, and filenames inside any conversation.
+
+### 📞 Live WebRTC Audio & Video Calls
+- **Real Peer-to-Peer Streaming (`flutter_webrtc`):** Hear live voice and see live camera video across Web, Mobile, and Desktop using **Firestore SDP/ICE Signaling** and Google STUN servers.
+- **Full Call Controls:** Real hardware **Mute / Unmute**, **Camera On / Off**, **Camera Flip**, **Picture-in-Picture (PiP)** local preview, live duration timer, and incoming call **Join Call** banner inside the chatroom.
+- **Cloud Call History:** All calls are logged in Firestore (`calls` collection).
+
+### 📸 WhatsApp-Style 24-Hour Stories
+- **Horizontal Stories Tray (`STORIES`):** Displayed at the top of Messages with glowing unviewed rings and a `My Story +` bubble.
+- **Text & Photo Stories:** Post colorful text statuses (6 vibrant backgrounds) or upload photos with captions — stored in Firestore and automatically expiring after **24 hours**.
+- **Full-Screen Story Viewer:** Auto-advancing 5-second segmented progress bars, tap left/right to navigate, long-press to pause, live **view count**, and story deletion for the owner.
+
+### 🤖 Built-In Multimodal AI Assistant
+- **Dedicated `AI Assistant` Chat:** Powered by **Google Gemini (`gemini-3.5-flash-lite`)** (with optional local Ollama & offline fallback) — helps with coding, studying, summarizing, translating, and general questions in **English & Egyptian Arabic (مصري)**.
+- **Multimodal Support:** Understands text, recorded voice notes, and photos.
+
+### 🎨 Rich Media & Adaptive Swiss UI
+- **Live Voice Notes:** Record from your microphone and play back inside chat bubbles (saved in Firestore).
+- **File & Photo Sharing:** Send images and files in both 1-to-1 chats and groups.
+- **WhatsApp-Style Stickers & Emojis:** 18 custom vector SVG stickers (*Reactions*, *مصري*, *Fun*) + 400+ categorized emojis.
+- **Adaptive Responsive Layout:** Desktop split-pane workspace with navigation rail (≥ 840px) and Mobile bottom navigation (< 840px), with instant **Light / Dark / System** theme switching.
+- **12 Custom AI Vector Avatars** + custom profile photo upload and full profile editing.
+
+---
+
+## 🏗️ Distributed Systems Architecture
+
+| Layer | Technology | Protocol | Role |
+| :--- | :--- | :--- | :--- |
+| **Client Apps** | Flutter (Web, macOS, iOS, Android) | HTTPS / WSS | Responsive UI, local state & caching |
+| **Authentication** | Firebase Auth | HTTPS (REST / SDK) | User accounts, email/password identity |
+| **Real-Time Database** | Cloud Firestore | HTTP/2 + gRPC / WebSockets (TCP) | Live messages, groups, typing, read receipts, reactions, stories & WebRTC signaling |
+| **Live Media Calls** | WebRTC (`flutter_webrtc`) | UDP (SRTP / ICE / STUN) | Low-latency P2P audio & video streaming |
+| **AI Intelligence** | Google Gemini API | HTTPS (REST JSON) | Multimodal AI Assistant replies |
+| **Global Hosting** | Firebase Hosting (CDN) | HTTPS / HTTP/3 | Global edge delivery for Web & Mobile browsers |
+
+> 📄 A full Distributed Information Systems technical breakdown is also included in [`Freedom_Chat_DIS_Defense_Guide.pdf`](Freedom_Chat_DIS_Defense_Guide.pdf).
 
 ---
 
@@ -34,35 +69,38 @@ A sleek, responsive **Flutter** chat & messaging app built with a clean **Swiss 
 
 ### Prerequisites
 - [Flutter SDK](https://docs.flutter.dev/get-started/install) (`>= 3.5.0` Dart SDK)
-- macOS / iOS / Android / Windows / Linux toolchain
+- Firebase CLI (`firebase-tools`) if deploying your own Firebase project
 
 ### Run Locally
 ```bash
 git clone https://github.com/M-3la2/freedom-chat-flutter.git
 cd freedom-chat-flutter
 flutter pub get
+
+# Run on Web (Chrome)
+flutter run -d chrome
+
+# Or run on macOS
 flutter run -d macos
 ```
 
-### Enable AI Replies (Optional)
-1. Get a free Gemini API key from [Google AI Studio](https://aistudio.google.com/apikey).
-2. Open the **Profile** tab inside the app and paste your key under **AI Smart Replies & Voice Understanding** (or pass `--dart-define=GEMINI_API_KEY=your_key` when running).
+### Enable Gemini AI Assistant
+1. Get a free API key from [Google AI Studio](https://aistudio.google.com/apikey).
+2. Paste your key in the **Profile** tab inside the app, **or** pass it at build/run time:
+   ```bash
+   flutter run -d chrome --dart-define=GEMINI_API_KEY=your_api_key_here
+   ```
 
-### Demo Account
-- **Email:** `mo@gmail.com`
-- **Password:** `dodo12`
-
----
-
-## 🛠️ Tech Stack
-- **Flutter & Dart** (`material_ui`, `google_fonts`, `flutter_svg`)
-- **Audio:** `record` (microphone capture) & `audioplayers` (playback)
-- **Files:** `file_picker` (photos & attachments)
-- **AI:** Google Gemini API (`gemini-3.5-flash-lite`) + Ollama local LLM fallback
+### Deploy to Firebase Hosting
+```bash
+flutter build web --release --pwa-strategy=none --dart-define=GEMINI_API_KEY=your_api_key_here
+cp web/flutter_service_worker.js build/web/flutter_service_worker.js
+firebase deploy --only hosting,firestore:rules
+```
 
 ---
 
-## 🧪 Tests
+## 🧪 Tests & Analysis
 ```bash
 flutter analyze
 flutter test

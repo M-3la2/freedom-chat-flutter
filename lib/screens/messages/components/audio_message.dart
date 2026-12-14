@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../constants.dart';
@@ -54,7 +55,7 @@ class _AudioMessageState extends State<AudioMessage> {
 
   Future<void> _togglePlay() async {
     final path = widget.message?.filePath;
-    if (path == null || !File(path).existsSync()) {
+    if (kIsWeb || path == null || !File(path).existsSync()) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text("Demo voice message (record one with the mic to play audio)")),
       );
@@ -99,7 +100,8 @@ class _AudioMessageState extends State<AudioMessage> {
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final msg = widget.message!;
-    final hasRealAudio = msg.filePath != null && File(msg.filePath!).existsSync();
+    final hasRealAudio =
+        !kIsWeb && msg.filePath != null && File(msg.filePath!).existsSync();
     final progress = (_duration.inMilliseconds > 0)
         ? (_position.inMilliseconds / _duration.inMilliseconds).clamp(0.0, 1.0)
         : 0.0;

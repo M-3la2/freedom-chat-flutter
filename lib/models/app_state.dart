@@ -1,7 +1,9 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../services/firebase_chat_service.dart';
 import '../services/storage_service.dart';
 
 class UserAccount {
@@ -133,7 +135,9 @@ class AppState extends ChangeNotifier {
   ];
 
   ImageProvider get avatarImageProvider {
-    if (avatarFilePath != null && File(avatarFilePath!).existsSync()) {
+    if (!kIsWeb &&
+        avatarFilePath != null &&
+        File(avatarFilePath!).existsSync()) {
       return FileImage(File(avatarFilePath!));
     }
     return AssetImage(avatarAsset);
@@ -277,6 +281,11 @@ class AppState extends ChangeNotifier {
         isVideo: isVideo,
         isOutgoing: true,
       ),
+    );
+    FirebaseChatService.logCall(
+      calleeName: name,
+      calleeAvatar: image,
+      isVideo: isVideo,
     );
     _commit();
   }

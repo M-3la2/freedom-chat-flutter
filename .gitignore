@@ -50,3 +50,4 @@ app.*.map.json
 /ui_kit.gif
 /chat_kit.png
 /ui.png
+.firebase/

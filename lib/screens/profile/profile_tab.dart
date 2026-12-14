@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../components/ai_avatar.dart';
 import '../../constants.dart';
 import '../../models/app_state.dart';
+import '../../services/firebase_chat_service.dart';
 import '../../theme.dart';
 import '../signinOrSignUp/signin_or_signup_screen.dart';
 
@@ -145,8 +146,9 @@ class _ProfileTabState extends State<ProfileTab> {
       location: _locationController.text.trim(),
       status: _statusController.text.trim(),
     );
+    FirebaseChatService.syncCurrentUserProfile();
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text("Profile changes saved")),
+      const SnackBar(content: Text("Profile saved (local & Firebase)")),
     );
   }
 
@@ -488,7 +490,9 @@ class _ProfileTabState extends State<ProfileTab> {
                           SizedBox(
                             width: double.infinity,
                             child: OutlinedButton.icon(
-                              onPressed: () {
+                              onPressed: () async {
+                                await FirebaseChatService.signOut();
+                                if (!context.mounted) return;
                                 Navigator.pushAndRemoveUntil(
                                   context,
                                   MaterialPageRoute(

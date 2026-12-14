@@ -5,10 +5,11 @@ import '../../components/ai_avatar.dart';
 import '../../constants.dart';
 import '../../models/app_state.dart';
 import '../../models/chat.dart';
-import '../../models/chat_message.dart';
+import '../../services/firebase_chat_service.dart';
 import '../../services/storage_service.dart';
 import '../../theme.dart';
 import '../calls/calls_tab.dart';
+import '../messages/cloud_chat_pane.dart';
 import '../messages/message_screen.dart';
 import '../people/people_tab.dart';
 import '../profile/profile_tab.dart';
@@ -26,6 +27,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
   bool _isSearching = false;
   String _searchQuery = '';
   Chat? _selectedChat = chatsData.isNotEmpty ? chatsData.first : null;
+  CloudChatroom? _selectedCloudRoom;
   final TextEditingController _searchController = TextEditingController();
 
   static const List<String> _titles = [
@@ -41,257 +43,424 @@ class _ChatsScreenState extends State<ChatsScreen> {
     super.dispose();
   }
 
-  String _pickUnusedAiAvatarId() {
-    final used = chatsData.map((c) => c.image).toSet();
-    for (final preset in kAiAvatars) {
-      if (!used.contains(preset.id)) {
-        return preset.id;
-      }
-    }
-    return kAiAvatars[chatsData.length % kAiAvatars.length].id;
-  }
-
   void _showAddContactDialog() {
-    final nameController = TextEditingController();
-    final phoneController = TextEditingController();
-    final bioController = TextEditingController();
-    bool isActive = true;
-    String selectedAvatarId = _pickUnusedAiAvatarId();
-    String? customPhotoPath;
-    String selectedPersonality = 'Friendly';
-    String selectedLanguage = 'auto';
+    if (!FirebaseChatService.isReady || FirebaseChatService.currentUid == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("Sign in with a Firebase account first to add a user."),
+        ),
+      );
+      return;
+    }
+
+    final emailController = TextEditingController();
+    String? errorMessage;
+    bool isSearching = false;
 
     showDialog(
       context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: const Text("New Contact"),
-          content: SizedBox(
-            width: 420,
-            child: SingleChildScrollView(
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) {
+          Future<void> submitAddUser() async {
+            final query = emailController.text.trim();
+            if (query.isEmpty) {
+              setDialogState(
+                () => errorMessage = "Please enter the user's email or @username.",
+              );
+              return;
+            }
+            setDialogState(() {
+              isSearching = true;
+              errorMessage = null;
+            });
+
+            final found =
+                await FirebaseChatService.findUserByEmailOrUsername(query);
+            if (!dialogContext.mounted) return;
+
+            if (found == null) {
+              setDialogState(() {
+                isSearching = false;
+                errorMessage = "No user found for \"$query\".";
+              });
+              return;
+            }
+
+            await FirebaseChatService.sendFriendRequest(found);
+            final room = await FirebaseChatService.getOrCreateChatroom(found);
+            if (!dialogContext.mounted) return;
+            Navigator.pop(dialogContext);
+
+            if (mounted) {
+              setState(() {
+                _selectedCloudRoom = room;
+                _selectedIndex = 0;
+              });
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    "Added ${found.name} (${found.email}) and opened chat!",
+                  ),
+                ),
+              );
+            }
+          }
+
+          return AlertDialog(
+            title: const Text("Add User"),
+            content: SizedBox(
+              width: 400,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Center(
-                    child: Stack(
-                      children: [
-                        UserAvatar(
-                          radius: 38,
-                          avatarId: selectedAvatarId,
-                          filePath: customPhotoPath,
-                        ),
-                        Positioned(
-                          right: 0,
-                          bottom: 0,
-                          child: Material(
-                            color: kPrimaryColor,
-                            shape: const CircleBorder(),
-                            child: IconButton(
-                              icon: const Icon(
-                                Icons.camera_alt_outlined,
-                                color: Colors.white,
-                                size: 16,
-                              ),
-                              tooltip: "Upload photo from computer",
-                              constraints: const BoxConstraints.tightFor(
-                                width: 30,
-                                height: 30,
-                              ),
-                              padding: EdgeInsets.zero,
-                              onPressed: () async {
-                                final files = await FilePicker.pickFiles(
-                                  type: FileType.image,
-                                );
-                                if (files.isNotEmpty &&
-                                    files.first.path != null) {
-                                  setDialogState(() {
-                                    customPhotoPath = files.first.path;
-                                  });
-                                }
-                              },
-                            ),
-                          ),
-                        ),
-                      ],
+                  Text(
+                    "Enter the other user's email address or @username to add them and start chatting.",
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: AppColors.of(dialogContext).textMuted,
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    alignment: WrapAlignment.center,
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: kAiAvatars.map((preset) {
-                      final isSelected = customPhotoPath == null &&
-                          selectedAvatarId == preset.id;
-                      return Tooltip(
-                        message: preset.label,
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(22),
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: emailController,
+                    autofocus: true,
+                    keyboardType: TextInputType.emailAddress,
+                    onSubmitted: (_) => isSearching ? null : submitAddUser(),
+                    decoration: const InputDecoration(
+                      labelText: "User Email or @username",
+                      hintText: "e.g. friend@gmail.com",
+                      prefixIcon: Icon(Icons.email_outlined),
+                    ),
+                  ),
+                  if (errorMessage != null) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      errorMessage!,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: kErrorColor,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed:
+                    isSearching ? null : () => Navigator.pop(dialogContext),
+                child: const Text("Cancel"),
+              ),
+              ElevatedButton.icon(
+                onPressed: isSearching ? null : submitAddUser,
+                icon: isSearching
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(Icons.person_add_alt_1, size: 16),
+                label: Text(isSearching ? "Adding..." : "Add User"),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: kPrimaryColor,
+                  foregroundColor: Colors.white,
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  void _showCreateGroupDialog() {
+    if (!FirebaseChatService.isReady || FirebaseChatService.currentUid == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("Sign in with a Firebase account first to create a group."),
+        ),
+      );
+      return;
+    }
+
+    final groupNameController = TextEditingController();
+    final memberSearchController = TextEditingController();
+    String selectedAvatar = 'ai_cyber_purple';
+    String? customGroupPhotoPath;
+    String? searchFeedback;
+    final selectedUsers = <String, CloudUser>{};
+    final usersStream = FirebaseChatService.watchAllUsers();
+
+    showDialog(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          final canCreate = groupNameController.text.trim().isNotEmpty &&
+              selectedUsers.length >= 2;
+
+          return AlertDialog(
+            title: const Text("Create Group"),
+            content: SizedBox(
+              width: 440,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Stack(
+                        children: [
+                          UserAvatar(
+                            radius: 38,
+                            avatarId: selectedAvatar,
+                            filePath: customGroupPhotoPath,
+                          ),
+                          Positioned(
+                            right: 0,
+                            bottom: 0,
+                            child: Material(
+                              color: kPrimaryColor,
+                              shape: const CircleBorder(),
+                              child: IconButton(
+                                icon: const Icon(
+                                  Icons.camera_alt_outlined,
+                                  color: Colors.white,
+                                  size: 16,
+                                ),
+                                tooltip: "Upload group photo",
+                                constraints: const BoxConstraints.tightFor(
+                                  width: 30,
+                                  height: 30,
+                                ),
+                                padding: EdgeInsets.zero,
+                                onPressed: () async {
+                                  final files = await FilePicker.pickFiles(
+                                    type: FileType.image,
+                                  );
+                                  if (files.isNotEmpty &&
+                                      files.first.path != null) {
+                                    setDialogState(() {
+                                      customGroupPhotoPath = files.first.path;
+                                    });
+                                  }
+                                },
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: kAiAvatars.take(8).map((preset) {
+                        final isSel = customGroupPhotoPath == null &&
+                            selectedAvatar == preset.id;
+                        return InkWell(
+                          borderRadius: BorderRadius.circular(20),
                           onTap: () => setDialogState(() {
-                            selectedAvatarId = preset.id;
-                            customPhotoPath = null;
+                            selectedAvatar = preset.id;
+                            customGroupPhotoPath = null;
                           }),
                           child: Container(
                             padding: const EdgeInsets.all(2),
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
                               border: Border.all(
-                                color: isSelected
-                                    ? kPrimaryColor
-                                    : Colors.transparent,
+                                color:
+                                    isSel ? kPrimaryColor : Colors.transparent,
                                 width: 2,
                               ),
                             ),
-                            child: UserAvatar(
-                              radius: 17,
-                              avatarId: preset.id,
+                            child: UserAvatar(radius: 16, avatarId: preset.id),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: groupNameController,
+                      autofocus: true,
+                      onChanged: (_) => setDialogState(() {}),
+                      decoration: const InputDecoration(
+                        labelText: "Group Name *",
+                        hintText: "e.g. DIS Project Team",
+                        prefixIcon: Icon(Icons.groups_outlined),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: memberSearchController,
+                            decoration: const InputDecoration(
+                              labelText: "Add by email or @username",
+                              hintText: "user@gmail.com or @ali",
+                              prefixIcon: Icon(Icons.person_search_outlined),
                             ),
                           ),
                         ),
-                      );
-                    }).toList(),
-                  ),
-                  const SizedBox(height: 14),
-                  TextField(
-                    controller: nameController,
-                    autofocus: true,
-                    decoration: const InputDecoration(
-                      labelText: "Contact Name *",
-                      hintText: "e.g. Sarah Ahmed",
-                      prefixIcon: Icon(Icons.person_outline),
+                        const SizedBox(width: 8),
+                        ElevatedButton(
+                          onPressed: () async {
+                            final q = memberSearchController.text.trim();
+                            if (q.isEmpty) return;
+                            final found = await FirebaseChatService
+                                .findUserByEmailOrUsername(q);
+                            setDialogState(() {
+                              if (found == null) {
+                                searchFeedback =
+                                    "No registered user found for \"$q\"";
+                              } else if (selectedUsers.containsKey(found.uid)) {
+                                searchFeedback =
+                                    "${found.name} is already added";
+                              } else {
+                                selectedUsers[found.uid] = found;
+                                memberSearchController.clear();
+                                searchFeedback = null;
+                              }
+                            });
+                          },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: kPrimaryColor,
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                          ),
+                          child: const Text("Add"),
+                        ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: phoneController,
-                    keyboardType: TextInputType.phone,
-                    decoration: const InputDecoration(
-                      labelText: "Phone Number",
-                      hintText: "e.g. +20 10 1234 5678",
-                      prefixIcon: Icon(Icons.phone_outlined),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: bioController,
-                    decoration: const InputDecoration(
-                      labelText: "Bio / About (optional)",
-                      hintText: "e.g. Best friend, Designer...",
-                      prefixIcon: Icon(Icons.info_outline),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    "Reply Language",
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 6,
-                    children: [
-                      ChoiceChip(
-                        label: const Text("Auto"),
-                        selected: selectedLanguage == 'auto',
-                        onSelected: (_) =>
-                            setDialogState(() => selectedLanguage = 'auto'),
+                    if (searchFeedback != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text(
+                          searchFeedback!,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: kErrorColor,
+                          ),
+                        ),
                       ),
-                      ChoiceChip(
-                        label: const Text("مصري"),
-                        selected: selectedLanguage == 'ar_eg',
-                        onSelected: (_) =>
-                            setDialogState(() => selectedLanguage = 'ar_eg'),
-                      ),
-                      ChoiceChip(
-                        label: const Text("English"),
-                        selected: selectedLanguage == 'en',
-                        onSelected: (_) =>
-                            setDialogState(() => selectedLanguage = 'en'),
+                    if (selectedUsers.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: selectedUsers.values.map((u) {
+                          return Chip(
+                            avatar: UserAvatar(radius: 12, avatarId: u.avatarId),
+                            label: Text(u.name),
+                            onDeleted: () => setDialogState(
+                              () => selectedUsers.remove(u.uid),
+                            ),
+                          );
+                        }).toList(),
                       ),
                     ],
-                  ),
-                  const SizedBox(height: 10),
-                  const Text(
-                    "Personality",
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: ['Friendly', 'Funny', 'Professional', 'Tech-savvy']
-                        .map((p) => ChoiceChip(
-                              label: Text(p),
-                              selected: selectedPersonality == p,
-                              onSelected: (_) => setDialogState(
-                                () => selectedPersonality = p,
+                    const SizedBox(height: 10),
+                    Text(
+                      "Available Users (select at least 2 members for a group)",
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: selectedUsers.length < 2
+                            ? kWarninngColor
+                            : kAccentOnlineColor,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    SizedBox(
+                      height: 140,
+                      child: StreamBuilder<List<CloudUser>>(
+                        stream: usersStream,
+                        builder: (context, snapshot) {
+                          final users = (snapshot.data ?? const [])
+                              .where((u) => !selectedUsers.containsKey(u.uid))
+                              .toList();
+                          if (users.isEmpty) {
+                            return Center(
+                              child: Text(
+                                selectedUsers.isEmpty
+                                    ? "No other users registered yet. Create more accounts to make a 3+ member group."
+                                    : "All available users are already added above.",
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(fontSize: 12.5),
                               ),
-                            ))
-                        .toList(),
-                  ),
-                  const SizedBox(height: 6),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text("Online now"),
-                    value: isActive,
-                    activeThumbColor: kPrimaryColor,
-                    onChanged: (v) => setDialogState(() => isActive = v),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text("Cancel"),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                final name = nameController.text.trim();
-                if (name.isEmpty) return;
-                final phone = phoneController.text.trim();
-                final bio = bioController.text.trim();
-                final newChat = Chat(
-                  name: name,
-                  lastMessage: selectedLanguage == 'ar_eg'
-                      ? "أهلاً! اتوصلنا خلاص 😊"
-                      : "Say hello to $name!",
-                  image: selectedAvatarId,
-                  imageFilePath: customPhotoPath,
-                  phone: phone.isNotEmpty ? phone : '+20 10 0000 0000',
-                  bio: bio.isNotEmpty ? bio : 'Available on Freedom Chat',
-                  personality: selectedPersonality,
-                  replyLanguage: selectedLanguage,
-                  time: "Just now",
-                  isActive: isActive,
-                  messages: [
-                    ChatMessage(
-                      text: selectedLanguage == 'ar_eg'
-                          ? "أهلاً بيك! أنا $name 😊"
-                          : "Hey! You're now connected with $name.",
-                      messageType: ChatMessageType.text,
-                      messageStatus: MessageStatus.viewed,
-                      isSender: false,
+                            );
+                          }
+                          return ListView.builder(
+                            itemCount: users.length,
+                            itemBuilder: (context, index) {
+                              final u = users[index];
+                              return ListTile(
+                                dense: true,
+                                contentPadding: EdgeInsets.zero,
+                                leading: UserAvatar(
+                                  radius: 18,
+                                  avatarId: u.avatarId,
+                                ),
+                                title: Text(u.name),
+                                subtitle: Text("${u.username} • ${u.email}"),
+                                trailing: TextButton(
+                                  onPressed: () => setDialogState(() {
+                                    selectedUsers[u.uid] = u;
+                                    searchFeedback = null;
+                                  }),
+                                  child: const Text("Add"),
+                                ),
+                              );
+                            },
+                          );
+                        },
+                      ),
                     ),
                   ],
-                );
-                setState(() {
-                  chatsData.insert(0, newChat);
-                  sortChatsByPinned();
-                  _selectedChat = newChat;
-                });
-                StorageService.saveAll();
-                Navigator.pop(context);
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: kPrimaryColor,
-                foregroundColor: Colors.white,
+                ),
               ),
-              child: const Text("Add Contact"),
             ),
-          ],
-        ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text("Cancel"),
+              ),
+              ElevatedButton(
+                onPressed: !canCreate
+                    ? null
+                    : () async {
+                        final name = groupNameController.text.trim();
+                        final room =
+                            await FirebaseChatService.createGroupChatroom(
+                          groupName: name,
+                          groupAvatar: selectedAvatar,
+                          groupImagePath: customGroupPhotoPath,
+                          members: selectedUsers.values.toList(),
+                        );
+                        if (!context.mounted) return;
+                        Navigator.pop(context);
+                        if (room != null && mounted) {
+                          setState(() {
+                            _selectedCloudRoom = room;
+                            _selectedIndex = 0;
+                          });
+                        }
+                      },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: kPrimaryColor,
+                  foregroundColor: Colors.white,
+                ),
+                child: const Text("Create Group"),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -308,15 +477,32 @@ class _ChatsScreenState extends State<ChatsScreen> {
             child: Body(
               searchQuery: _searchQuery,
               selectedChat: _selectedChat,
+              selectedCloudRoom: _selectedCloudRoom,
               showInlineHeader: true,
               onAddContact: _showAddContactDialog,
+              onCreateGroup: _showCreateGroupDialog,
               onSearchChanged: (value) => setState(() => _searchQuery = value),
-              onSelectChat: (chat) => setState(() => _selectedChat = chat),
+              onSelectChat: (chat) => setState(() {
+                _selectedCloudRoom = null;
+                _selectedChat = chat;
+              }),
+              onSelectCloudRoom: (room) => setState(() {
+                _selectedCloudRoom = room;
+              }),
             ),
           ),
           VerticalDivider(width: 1, color: colors.border),
           Expanded(
-            child: _selectedChat != null
+            child: _selectedCloudRoom != null
+                ? CloudChatPane(
+                    key: ValueKey(_selectedCloudRoom!.id),
+                    chatroom: _selectedCloudRoom!,
+                    showBackButton: false,
+                    onRoomDeleted: () => setState(() {
+                      _selectedCloudRoom = null;
+                    }),
+                  )
+                : _selectedChat != null
                 ? MessagesPane(
                     chat: _selectedChat!,
                     showBackButton: false,
@@ -365,7 +551,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
                   ElevatedButton.icon(
                     onPressed: _showAddContactDialog,
                     icon: const Icon(Icons.person_add_alt_1_outlined, size: 18),
-                    label: const Text("Add Contact"),
+                    label: const Text("Add User"),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: kPrimaryColor,
                       foregroundColor: Colors.white,
@@ -384,7 +570,14 @@ class _ChatsScreenState extends State<ChatsScreen> {
                     },
                     onOpenChat: (chat) {
                       setState(() {
+                        _selectedCloudRoom = null;
                         _selectedChat = chat;
+                        _selectedIndex = 0;
+                      });
+                    },
+                    onOpenCloudChat: (room) {
+                      setState(() {
+                        _selectedCloudRoom = room;
                         _selectedIndex = 0;
                       });
                     },
@@ -540,7 +733,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
                   backgroundColor: kPrimaryColor,
                   foregroundColor: Colors.white,
                   elevation: 1,
-                  tooltip: "Add new contact",
+                  tooltip: "Add user by email",
                   child: const Icon(Icons.person_add_alt_1_outlined),
                 )
               : null,

@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'chat_message.dart';
@@ -44,7 +45,9 @@ class Chat {
   }) : messages = messages ?? [];
 
   ImageProvider get avatarProvider {
-    if (imageFilePath != null && File(imageFilePath!).existsSync()) {
+    if (!kIsWeb &&
+        imageFilePath != null &&
+        File(imageFilePath!).existsSync()) {
       return FileImage(File(imageFilePath!));
     }
     return AssetImage(image);
@@ -120,139 +123,37 @@ void sortChatsByPinned() {
     ..addAll(unpinned);
 }
 
+const Set<String> kLegacyDummyChatNames = {
+  'Jenny Wilson',
+  'Esther Howard',
+  'Ralph Edwards',
+  'Jacob Jones',
+  'Albert Flores',
+};
+
+Chat createDefaultAiAssistantChat() => Chat(
+      name: "AI Assistant",
+      lastMessage: "Ask me anything in Arabic or English ✨",
+      image: "ai_bot_blue",
+      time: "Online",
+      isActive: true,
+      isPinned: true,
+      bio: "Smart AI Assistant • Ready to help with anything",
+      phone: "AI Service",
+      email: "ai@freedomchat.app",
+      personality: "Helpful",
+      replyLanguage: "auto",
+      messages: [
+        ChatMessage(
+          text:
+              "أهلاً بيك! أنا المساعد الذكي بتاعك 🤖✨\nاسألني في أي حاجة (مذاكرة، برمجة، تلخيص، ترجمة، أفكار) بالعربي أو بالإنجليزي، وتقدر تبعتلي صور أو فويس كمان!",
+          messageType: ChatMessageType.text,
+          messageStatus: MessageStatus.viewed,
+          isSender: false,
+        ),
+      ],
+    );
+
 List<Chat> chatsData = [
-  Chat(
-    name: "Jenny Wilson",
-    lastMessage: "Hope you are doing well...",
-    image: "assets/images/user.png",
-    time: "3m ago",
-    isActive: false,
-    bio: "Product Designer • Coffee & Travel",
-    phone: "+1 (555) 340-1122",
-    email: "jenny.wilson@example.com",
-    personality: "Friendly",
-    age: 26,
-    city: "Austin",
-    messages: [
-      ChatMessage(
-        text: "Hey! Long time no see.",
-        messageType: ChatMessageType.text,
-        messageStatus: MessageStatus.viewed,
-        isSender: false,
-      ),
-      ChatMessage(
-        text: "Hi Jenny! Yeah, been super busy lately.",
-        messageType: ChatMessageType.text,
-        messageStatus: MessageStatus.viewed,
-        isSender: true,
-      ),
-      ChatMessage(
-        text: "Hope you are doing well...",
-        messageType: ChatMessageType.text,
-        messageStatus: MessageStatus.viewed,
-        isSender: false,
-      ),
-    ],
-  ),
-  Chat(
-    name: "Esther Howard",
-    lastMessage: "Hello Abdullah! I am...",
-    image: "assets/images/user_2.png",
-    time: "8m ago",
-    isActive: true,
-    bio: "Software Engineer • Flutter & AI",
-    phone: "+1 (555) 492-8811",
-    email: "esther.howard@example.com",
-    personality: "Tech-savvy",
-    age: 25,
-    city: "Cairo",
-    messages: List<ChatMessage>.from(demeChatMessages),
-  ),
-  Chat(
-    name: "Ralph Edwards",
-    lastMessage: "Do you have update...",
-    image: "assets/images/user_3.png",
-    time: "5d ago",
-    isActive: false,
-    bio: "Project Lead • Always shipping",
-    phone: "+1 (555) 781-4430",
-    email: "ralph.edwards@example.com",
-    personality: "Professional",
-    age: 31,
-    city: "London",
-    messages: [
-      ChatMessage(
-        text: "Hey, how is the project going?",
-        messageType: ChatMessageType.text,
-        messageStatus: MessageStatus.viewed,
-        isSender: false,
-      ),
-      ChatMessage(
-        text: "Almost done, wrapping up testing.",
-        messageType: ChatMessageType.text,
-        messageStatus: MessageStatus.viewed,
-        isSender: true,
-      ),
-      ChatMessage(
-        text: "Do you have update...",
-        messageType: ChatMessageType.text,
-        messageStatus: MessageStatus.viewed,
-        isSender: false,
-      ),
-    ],
-  ),
-  Chat(
-    name: "Jacob Jones",
-    lastMessage: "You’re welcome :)",
-    image: "assets/images/user_4.png",
-    time: "5d ago",
-    isActive: true,
-    bio: "UI/UX Specialist • Minimalist",
-    phone: "+1 (555) 619-7704",
-    email: "jacob.jones@example.com",
-    personality: "Funny",
-    age: 24,
-    city: "Toronto",
-    messages: [
-      ChatMessage(
-        text: "Thanks a lot for helping with the design!",
-        messageType: ChatMessageType.text,
-        messageStatus: MessageStatus.viewed,
-        isSender: true,
-      ),
-      ChatMessage(
-        text: "You’re welcome :)",
-        messageType: ChatMessageType.text,
-        messageStatus: MessageStatus.viewed,
-        isSender: false,
-      ),
-    ],
-  ),
-  Chat(
-    name: "Albert Flores",
-    lastMessage: "Thanks",
-    image: "assets/images/user_5.png",
-    time: "6d ago",
-    isActive: false,
-    bio: "Creative Director",
-    phone: "+1 (555) 905-3321",
-    email: "albert.flores@example.com",
-    personality: "Friendly",
-    age: 28,
-    city: "New York",
-    messages: [
-      ChatMessage(
-        text: "I sent over the files you asked for.",
-        messageType: ChatMessageType.text,
-        messageStatus: MessageStatus.viewed,
-        isSender: true,
-      ),
-      ChatMessage(
-        text: "Thanks",
-        messageType: ChatMessageType.text,
-        messageStatus: MessageStatus.viewed,
-        isSender: false,
-      ),
-    ],
-  ),
+  createDefaultAiAssistantChat(),
 ];

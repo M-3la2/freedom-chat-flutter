@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../models/chat_message.dart';
@@ -14,7 +15,7 @@ class ImageMessage extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final path = message.filePath;
-    final hasFile = path != null && File(path).existsSync();
+    final hasFile = !kIsWeb && path != null && File(path).existsSync();
 
     return GestureDetector(
       onTap: hasFile

@@ -47,7 +47,7 @@ class StorageService {
   }
 
   static void loadAll() {
-    if (!enabled) return;
+    if (!enabled || kIsWeb) return;
     try {
       final file = _dataFile;
       if (!file.existsSync()) return;
@@ -61,7 +61,11 @@ class StorageService {
         final loadedChats = rawChats
             .whereType<Map<String, dynamic>>()
             .map(Chat.fromJson)
+            .where((c) => !kLegacyDummyChatNames.contains(c.name))
             .toList();
+        if (loadedChats.isEmpty) {
+          loadedChats.add(createDefaultAiAssistantChat());
+        }
         chatsData
           ..clear()
           ..addAll(loadedChats);
@@ -77,7 +81,7 @@ class StorageService {
   }
 
   static void saveAll() {
-    if (!enabled) return;
+    if (!enabled || kIsWeb) return;
     try {
       final payload = {
         'chats': chatsData.map((c) => c.toJson()).toList(),

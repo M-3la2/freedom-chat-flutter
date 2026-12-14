@@ -1,5 +1,7 @@
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -248,18 +250,29 @@ class UserAvatar extends StatelessWidget {
     required this.radius,
     this.avatarId,
     this.filePath,
+    this.imageBase64,
     this.fallbackAsset = 'assets/images/user_2.png',
   });
 
   final double radius;
   final String? avatarId;
   final String? filePath;
+  final String? imageBase64;
   final String fallbackAsset;
 
   @override
   Widget build(BuildContext context) {
     final size = radius * 2;
-    if (filePath != null && File(filePath!).existsSync()) {
+    if (imageBase64 != null && imageBase64!.isNotEmpty) {
+      try {
+        return CircleAvatar(
+          radius: radius,
+          backgroundImage: MemoryImage(base64Decode(imageBase64!)),
+        );
+      } catch (_) {}
+    }
+
+    if (!kIsWeb && filePath != null && File(filePath!).existsSync()) {
       return CircleAvatar(
         radius: radius,
         backgroundImage: FileImage(File(filePath!)),

@@ -1,10 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../components/ai_avatar.dart';
 import '../../../components/filled_outline_button.dart';
 import '../../../constants.dart';
 import '../../../models/chat.dart';
+import '../../../services/firebase_chat_service.dart';
 import '../../../theme.dart';
+import '../../messages/cloud_chat_pane.dart';
 import '../../messages/message_screen.dart';
+import '../../stories/stories_widgets.dart';
 import 'chat_card.dart';
 
 class Body extends StatefulWidget {
@@ -12,18 +16,24 @@ class Body extends StatefulWidget {
     super.key,
     this.searchQuery = '',
     this.selectedChat,
+    this.selectedCloudRoom,
     this.onSelectChat,
+    this.onSelectCloudRoom,
     this.onSearchChanged,
     this.showInlineHeader = false,
     this.onAddContact,
+    this.onCreateGroup,
   });
 
   final String searchQuery;
   final Chat? selectedChat;
+  final CloudChatroom? selectedCloudRoom;
   final ValueChanged<Chat>? onSelectChat;
+  final ValueChanged<CloudChatroom>? onSelectCloudRoom;
   final ValueChanged<String>? onSearchChanged;
   final bool showInlineHeader;
   final VoidCallback? onAddContact;
+  final VoidCallback? onCreateGroup;
 
   @override
   State<Body> createState() => _BodyState();
@@ -31,6 +41,13 @@ class Body extends StatefulWidget {
 
 class _BodyState extends State<Body> {
   bool _showActiveOnly = false;
+  late Stream<List<CloudChatroom>> _cloudRoomsStream;
+
+  @override
+  void initState() {
+    super.initState();
+    _cloudRoomsStream = FirebaseChatService.watchMyChatrooms();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -63,10 +80,18 @@ class _BodyState extends State<Body> {
                         ),
                   ),
                   const Spacer(),
+                  if (widget.onCreateGroup != null) ...[
+                    IconButton.filledTonal(
+                      icon: const Icon(Icons.group_add_outlined, size: 20),
+                      tooltip: "Create group",
+                      onPressed: widget.onCreateGroup,
+                    ),
+                    const SizedBox(width: 6),
+                  ],
                   if (widget.onAddContact != null)
                     IconButton.filledTonal(
                       icon: const Icon(Icons.person_add_alt_1_outlined, size: 20),
-                      tooltip: "New contact",
+                      tooltip: "Add user by email",
                       onPressed: widget.onAddContact,
                     ),
                 ],
@@ -112,22 +137,209 @@ class _BodyState extends State<Body> {
             ),
           ),
           Divider(height: 1, color: colors.border),
+          const StoriesTray(),
+          Divider(height: 1, color: colors.border),
           Expanded(
-            child: visibleChats.isEmpty
-                ? Center(
+            child: StreamBuilder<List<CloudChatroom>>(
+              stream: _cloudRoomsStream,
+              builder: (context, cloudSnap) {
+                final myUid = FirebaseChatService.currentUid ?? '';
+                final cloudRooms = (cloudSnap.data ?? const []).where((room) {
+                  if (query.isEmpty) return true;
+                  return room
+                          .displayName(myUid)
+                          .toLowerCase()
+                          .contains(query) ||
+                      room.lastMessage.toLowerCase().contains(query);
+                }).toList();
+
+                if (cloudRooms.isEmpty && visibleChats.isEmpty) {
+                  return Center(
                     child: Text(
                       "No conversations found",
                       style: TextStyle(color: colors.textMuted),
                     ),
-                  )
-                : ListView.builder(
-                    padding: const EdgeInsets.symmetric(vertical: 6),
-                    itemCount: visibleChats.length,
-                    itemBuilder: (context, index) {
-                      final chat = visibleChats[index];
-                      return ChatCard(
+                  );
+                }
+
+                return ListView(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  children: [
+                    if (cloudRooms.isNotEmpty) ...[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.cloud_done_outlined,
+                              size: 14,
+                              color: colors.online,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              "CLOUD CHATROOMS",
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.6,
+                                color: colors.textMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      ...cloudRooms.map((room) {
+                        final isSelected =
+                            widget.selectedCloudRoom?.id == room.id;
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 3,
+                          ),
+                          child: Material(
+                            color: isSelected
+                                ? colors.selectedTile
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(kRadiusMd),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(kRadiusMd),
+                              onTap: () {
+                                if (widget.onSelectCloudRoom != null) {
+                                  widget.onSelectCloudRoom!(room);
+                                } else {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (context) =>
+                                          CloudChatScreen(chatroom: room),
+                                    ),
+                                  );
+                                }
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 12,
+                                ),
+                                decoration: BoxDecoration(
+                                  borderRadius:
+                                      BorderRadius.circular(kRadiusMd),
+                                  border: Border.all(
+                                    color: isSelected
+                                        ? kPrimaryColor.withValues(alpha: 0.35)
+                                        : Colors.transparent,
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    UserAvatar(
+                                      radius: 24,
+                                      avatarId: room.displayAvatar(myUid),
+                                      imageBase64: room.groupImageBase64,
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Row(
+                                            children: [
+                                              Expanded(
+                                                child: Text(
+                                                  room.displayName(myUid),
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 15,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: colors.textPrimary,
+                                                  ),
+                                                ),
+                                              ),
+                                              Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 6,
+                                                  vertical: 2,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color: (room.isGroup
+                                                          ? kPrimaryColor
+                                                          : colors.online)
+                                                      .withValues(alpha: 0.14),
+                                                  borderRadius:
+                                                      BorderRadius.circular(6),
+                                                ),
+                                                child: Text(
+                                                  room.isGroup
+                                                      ? "Group (${room.participants.length})"
+                                                      : "Live",
+                                                  style: TextStyle(
+                                                    fontSize: 10,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: room.isGroup
+                                                        ? kPrimaryColor
+                                                        : colors.online,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            room.lastMessage.isEmpty
+                                                ? "Tap to start chatting"
+                                                : room.lastMessage,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 13,
+                                              color: colors.textMuted,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      }),
+                      Divider(height: 16, color: colors.border),
+                    ],
+                    if (visibleChats.isNotEmpty) ...[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.auto_awesome,
+                              size: 14,
+                              color: kPrimaryColor,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              "AI ASSISTANT",
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.6,
+                                color: colors.textMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                    ...visibleChats.map(
+                      (chat) => ChatCard(
                         chat: chat,
-                        isSelected: widget.selectedChat == chat,
+                        isSelected: widget.selectedCloudRoom == null &&
+                            widget.selectedChat == chat,
                         press: () async {
                           if (widget.onSelectChat != null) {
                             widget.onSelectChat!(chat);
@@ -143,9 +355,12 @@ class _BodyState extends State<Body> {
                             setState(() {});
                           }
                         },
-                      );
-                    },
-                  ),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
           ),
         ],
       ),

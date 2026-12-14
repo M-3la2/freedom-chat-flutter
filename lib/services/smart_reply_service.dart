@@ -1,6 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+
 import '../models/app_state.dart';
 import '../models/chat.dart';
 import '../models/chat_message.dart';
@@ -26,8 +29,9 @@ class SmartReplyService {
       }
     }
 
-    // 2. Try local Ollama LLM (zero config, runs on localhost:11434) for text messages
-    if (incomingMessage.messageType == ChatMessageType.text &&
+    // 2. Try local Ollama LLM (zero config, runs on localhost:11434) for text messages on desktop
+    if (!kIsWeb &&
+        incomingMessage.messageType == ChatMessageType.text &&
         incomingMessage.text.trim().isNotEmpty) {
       final ollamaReply = await _tryOllamaReply(
         chat: chat,
@@ -248,22 +252,25 @@ class SmartReplyService {
     }
   }
 
+  static bool _isAiAssistantChat(Chat chat) {
+    final lower = chat.name.toLowerCase();
+    return lower.contains('ai assistant') ||
+        lower.contains('freedom ai') ||
+        chat.email == 'ai@freedomchat.app';
+  }
+
   static Future<String?> _tryGeminiReply({
     required String apiKey,
     required Chat chat,
     required ChatMessage incomingMessage,
   }) async {
-    final client = HttpClient();
-    client.connectionTimeout = const Duration(seconds: 12);
     try {
       final uri = Uri.parse(
         'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=$apiKey',
       );
-      final request = await client.postUrl(uri);
-      request.headers.contentType = ContentType.json;
 
-      final recentHistory = chat.messages.length > 10
-          ? chat.messages.sublist(chat.messages.length - 10)
+      final recentHistory = chat.messages.length > 12
+          ? chat.messages.sublist(chat.messages.length - 12)
           : chat.messages;
 
       final historyLines = recentHistory.map((m) {
@@ -284,45 +291,51 @@ class SmartReplyService {
       final expectArabic =
           _shouldReplyInEgyptianArabic(chat, incomingMessage.text);
       final langInstruction = expectArabic
-          ? 'Reply ONLY in Egyptian Arabic (العامية المصرية).'
-          : 'Reply ONLY in English (never Spanish or any other language).';
+          ? 'Reply in clear, friendly Egyptian Arabic (العامية المصرية) unless technical terms are needed.'
+          : 'Reply in clear, helpful English.';
+
+      final isAssistant = _isAiAssistantChat(chat);
+      final systemInstruction = isAssistant
+          ? 'You are Freedom AI, a smart, helpful, all-purpose AI Assistant inside Freedom Chat. '
+              '$langInstruction '
+              'Help the user with anything they ask: coding, studying, math, writing, translation, summarizing, brainstorming, or general questions. '
+              'Keep answers clear, well-structured, accurate, and directly useful. '
+              'If the user sent a voice note, listen to the attached audio and answer what they asked. '
+              'If the user sent a photo, analyze it and help them.'
+          : 'You are ${chat.name}. $langInstruction '
+              'Keep replies concise, natural, and helpful.';
 
       final parts = <Map<String, dynamic>>[
         {
           'text':
-              'You are a real human friend named ${chat.name} (age ${chat.age}, living in ${chat.city}, ${chat.bio}). '
-              'Personality: ${chat.personality}. '
-              '$langInstruction '
-              'Talk like a normal human texting a close friend on WhatsApp — short, natural, relaxed (1-2 casual sentences). '
-              'NEVER sound like an AI assistant (never say "How can I assist you" or "I am here to help"). '
-              'NEVER repeat your age, city, or job unless asked. '
-              'If the user sent a voice note, listen to the attached audio carefully and reply directly to what they actually said. '
-              'If the user sent a photo, comment naturally on what you see in the photo.\n\n'
+              '$systemInstruction\n\n'
               'Recent conversation:\n$historyLines\n\n'
-              'Write only ${chat.name}\'s reply text without quotes or prefixes.',
+              'Reply directly to the user\'s latest message without any speaker prefix.',
         },
       ];
 
-      final filePath = incomingMessage.filePath;
-      if (filePath != null && File(filePath).existsSync()) {
-        final file = File(filePath);
-        final bytes = await file.readAsBytes();
-        if (bytes.length < 8 * 1024 * 1024) {
-          final b64 = base64Encode(bytes);
-          if (incomingMessage.messageType == ChatMessageType.audio) {
-            parts.add({
-              'inlineData': {
-                'mimeType': 'audio/mp4',
-                'data': b64,
-              },
-            });
-          } else if (incomingMessage.messageType == ChatMessageType.image) {
-            parts.add({
-              'inlineData': {
-                'mimeType': _imageMimeType(filePath),
-                'data': b64,
-              },
-            });
+      if (!kIsWeb) {
+        final filePath = incomingMessage.filePath;
+        if (filePath != null && File(filePath).existsSync()) {
+          final file = File(filePath);
+          final bytes = await file.readAsBytes();
+          if (bytes.length < 8 * 1024 * 1024) {
+            final b64 = base64Encode(bytes);
+            if (incomingMessage.messageType == ChatMessageType.audio) {
+              parts.add({
+                'inlineData': {
+                  'mimeType': 'audio/mp4',
+                  'data': b64,
+                },
+              });
+            } else if (incomingMessage.messageType == ChatMessageType.image) {
+              parts.add({
+                'inlineData': {
+                  'mimeType': _imageMimeType(filePath),
+                  'data': b64,
+                },
+              });
+            }
           }
         }
       }
@@ -333,16 +346,20 @@ class SmartReplyService {
         ],
         'generationConfig': {
           'temperature': 0.7,
-          'maxOutputTokens': 160,
+          'maxOutputTokens': isAssistant ? 600 : 180,
         },
       };
 
-      request.write(jsonEncode(payload));
-      final response = await request.close();
-      final body = await response.transform(utf8.decoder).join();
+      final response = await http
+          .post(
+            uri,
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode(payload),
+          )
+          .timeout(const Duration(seconds: 15));
       if (response.statusCode != 200) return null;
 
-      final decoded = jsonDecode(body) as Map<String, dynamic>;
+      final decoded = jsonDecode(response.body) as Map<String, dynamic>;
       final candidates = decoded['candidates'] as List<dynamic>?;
       if (candidates == null || candidates.isEmpty) return null;
       final content = candidates.first['content'] as Map<String, dynamic>?;
@@ -352,8 +369,6 @@ class SmartReplyService {
       return text;
     } catch (_) {
       return null;
-    } finally {
-      client.close();
     }
   }
 

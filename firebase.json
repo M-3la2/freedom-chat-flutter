@@ -1,0 +1,68 @@
+{
+  "hosting": {
+    "public": "build/web",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ],
+    "headers": [
+      {
+        "source": "**/*.@(html|js|json)",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache, no-store, must-revalidate"
+          }
+        ]
+      }
+    ],
+    "rewrites": [
+      {
+        "source": "**",
+        "destination": "/index.html"
+      }
+    ]
+  },
+  "firestore": {
+    "rules": "firestore.rules"
+  },
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "chat-app-52efd",
+          "appId": "1:765759919292:android:d3a4a2d374c97dac1f2cb9",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "ios": {
+        "default": {
+          "projectId": "chat-app-52efd",
+          "appId": "1:765759919292:ios:a7e0ec918b83d1f61f2cb9",
+          "uploadDebugSymbols": false,
+          "fileOutput": "ios/Runner/GoogleService-Info.plist"
+        }
+      },
+      "macos": {
+        "default": {
+          "projectId": "chat-app-52efd",
+          "appId": "1:765759919292:ios:c0682b7328cefd441f2cb9",
+          "uploadDebugSymbols": false,
+          "fileOutput": "macos/Runner/GoogleService-Info.plist"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "chat-app-52efd",
+          "configurations": {
+            "android": "1:765759919292:android:d3a4a2d374c97dac1f2cb9",
+            "ios": "1:765759919292:ios:a7e0ec918b83d1f61f2cb9",
+            "macos": "1:765759919292:ios:c0682b7328cefd441f2cb9",
+            "web": "1:765759919292:web:98c189578c10ef391f2cb9"
+          }
+        }
+      }
+    }
+  }
+}

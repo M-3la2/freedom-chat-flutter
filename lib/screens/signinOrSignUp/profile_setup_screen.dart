@@ -5,6 +5,7 @@ import '../../components/ai_avatar.dart';
 import '../../components/primary_button.dart';
 import '../../constants.dart';
 import '../../models/app_state.dart';
+import '../../services/firebase_chat_service.dart';
 import '../../theme.dart';
 import '../chats/chats_screen.dart';
 
@@ -57,6 +58,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
       avatarFilePath: _selectedFilePath,
       clearAvatarFile: _selectedFilePath == null,
     );
+    FirebaseChatService.syncCurrentUserProfile();
 
     Navigator.pushReplacement(
       context,

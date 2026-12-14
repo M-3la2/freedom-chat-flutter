@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../components/primary_button.dart';
 import '../../constants.dart';
 import '../../models/app_state.dart';
+import '../../services/firebase_chat_service.dart';
 import '../../theme.dart';
 import '../chats/chats_screen.dart';
 import 'profile_setup_screen.dart';
@@ -17,6 +18,7 @@ class SigninOrSignupScreen extends StatefulWidget {
 class _SigninOrSignupScreenState extends State<SigninOrSignupScreen> {
   final _formKey = GlobalKey<FormState>();
   bool _isSignUp = false;
+  bool _isLoading = false;
   bool _obscurePassword = true;
   bool _obscureConfirm = true;
   String? _authError;
@@ -55,24 +57,29 @@ class _SigninOrSignupScreenState extends State<SigninOrSignupScreen> {
     });
   }
 
-  void _submit() {
+  Future<void> _submit() async {
+    if (_isLoading) return;
     setState(() => _authError = null);
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
+    setState(() => _isLoading = true);
     String? error;
     if (_isSignUp) {
-      error = appState.signUp(
+      error = await FirebaseChatService.signUp(
         name: _nameController.text,
         username: _usernameController.text,
         email: _emailController.text,
         password: _passwordController.text,
       );
     } else {
-      error = appState.signIn(
+      error = await FirebaseChatService.signIn(
         email: _emailController.text,
         password: _passwordController.text,
       );
     }
+
+    if (!mounted) return;
+    setState(() => _isLoading = false);
 
     if (error != null) {
       setState(() => _authError = error);
@@ -329,8 +336,10 @@ class _SigninOrSignupScreenState extends State<SigninOrSignupScreen> {
                           ],
                           const SizedBox(height: kSpaceLg),
                           PrimaryButton(
-                            text: _isSignUp ? "Create Account" : "Sign In",
-                            press: _submit,
+                            text: _isLoading
+                                ? "Please wait..."
+                                : (_isSignUp ? "Create Account" : "Sign In"),
+                            press: _isLoading ? () {} : _submit,
                           ),
                           if (!_isSignUp) ...[
                             const SizedBox(height: 12),

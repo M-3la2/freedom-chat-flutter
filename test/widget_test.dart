@@ -69,14 +69,14 @@ void main() {
     expect(find.text('Confirm Password'), findsOneWidget);
   });
 
-  testWidgets('Opening a chat shows that contact, replies smartly, and bumps to top',
+  testWidgets('Opening AI Assistant chat replies smartly and shows controls',
       (WidgetTester tester) async {
     await tester.pumpWidget(const MaterialApp(home: ChatsScreen()));
 
-    await tester.tap(find.text('Albert Flores'));
+    await tester.tap(find.text('AI Assistant').first);
     await tester.pumpAndSettle();
 
-    expect(find.text('Albert Flores'), findsOneWidget);
+    expect(find.text('AI Assistant'), findsWidgets);
 
     await tester.enterText(find.byType(TextField), 'ازيك عامل ايه');
     await tester.pump();
@@ -84,8 +84,7 @@ void main() {
     await tester.pump();
 
     expect(find.text('ازيك عامل ايه'), findsOneWidget);
-    // Albert Flores should now be moved to the top of chatsData
-    expect(chatsData.first.name, 'Albert Flores');
+    expect(chatsData.first.name, 'AI Assistant');
 
     // Wait for smart Arabic reply
     await tester.pump(const Duration(seconds: 1));
@@ -113,7 +112,7 @@ void main() {
 
     await tester.tap(find.text('People'));
     await tester.pumpAndSettle();
-    expect(find.text('All (5)'), findsOneWidget);
+    expect(find.text('All (1)'), findsOneWidget);
 
     await tester.tap(find.text('Calls'));
     await tester.pumpAndSettle();

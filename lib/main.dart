@@ -1,11 +1,17 @@
+import 'package:firebase_core/firebase_core.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'firebase_options.dart';
 import 'models/app_state.dart';
 import 'screens/signinOrSignUp/signin_or_signup_screen.dart';
 import 'services/storage_service.dart';
 import 'theme.dart';
-import 'package:material_ui/material_ui.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
   StorageService.loadAll();
   runApp(const MyApp());
 }

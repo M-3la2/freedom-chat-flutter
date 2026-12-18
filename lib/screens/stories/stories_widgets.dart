@@ -799,3 +799,276 @@ class _StoryViewerScreenState extends State<StoryViewerScreen> {
     );
   }
 }
+
+/// Full-page WhatsApp-style Stories / Updates tab for the Navigation Rail
+class StoriesTabPane extends StatefulWidget {
+  const StoriesTabPane({super.key});
+
+  @override
+  State<StoriesTabPane> createState() => _StoriesTabPaneState();
+}
+
+class _StoriesTabPaneState extends State<StoriesTabPane> {
+  late final Stream<List<CloudStory>> _storiesStream;
+
+  @override
+  void initState() {
+    super.initState();
+    _storiesStream = FirebaseChatService.watchActiveStories();
+  }
+
+  void _openViewer(List<CloudStory> stories) {
+    if (stories.isEmpty) return;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => StoryViewerScreen(stories: stories),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final myUid = FirebaseChatService.currentUid ?? '';
+
+    return Container(
+      color: colors.canvas,
+      child: Column(
+        children: [
+          Container(
+            height: 68,
+            padding: const EdgeInsets.symmetric(horizontal: kSpaceLg),
+            decoration: BoxDecoration(
+              color: colors.surface,
+              border: Border(bottom: BorderSide(color: colors.border)),
+            ),
+            child: Row(
+              children: [
+                Text(
+                  "Stories",
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.4,
+                      ),
+                ),
+                const Spacer(),
+                ElevatedButton.icon(
+                  onPressed: () => showCreateStoryDialog(context),
+                  icon: const Icon(Icons.add_circle_outline, size: 18),
+                  label: const Text("Add Story"),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: kPrimaryColor,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: StreamBuilder<List<CloudStory>>(
+              stream: _storiesStream,
+              builder: (context, snapshot) {
+                final all = snapshot.data ?? const <CloudStory>[];
+                final byUser = <String, List<CloudStory>>{};
+                for (final s in all) {
+                  byUser.putIfAbsent(s.uid, () => []).add(s);
+                }
+                final myStories = byUser.remove(myUid) ?? const <CloudStory>[];
+                final others = byUser.values.toList()
+                  ..sort((a, b) => b.last.createdAt.compareTo(a.last.createdAt));
+                final recent = others
+                    .where((g) => g.any((s) => !s.isViewedBy(myUid)))
+                    .toList();
+                final viewed = others
+                    .where((g) => g.every((s) => s.isViewedBy(myUid)))
+                    .toList();
+
+                return Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 720),
+                    child: ListView(
+                      padding: const EdgeInsets.all(kSpaceLg),
+                      children: [
+                        // My Story Card
+                        Material(
+                          color: colors.surface,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                            side: BorderSide(color: colors.border),
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: ListTile(
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 8,
+                            ),
+                            leading: Container(
+                              padding: const EdgeInsets.all(2.5),
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: myStories.isNotEmpty
+                                      ? kAccentOnlineColor
+                                      : colors.border,
+                                  width: 2.5,
+                                ),
+                              ),
+                              child: UserAvatar(
+                                radius: 24,
+                                avatarId: appState.avatarAsset,
+                                filePath: appState.avatarFilePath,
+                              ),
+                            ),
+                            title: const Text(
+                              "My Story",
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 15.5,
+                              ),
+                            ),
+                            subtitle: Text(
+                              myStories.isEmpty
+                                  ? "Tap to add a 24-hour text or photo story"
+                                  : "${myStories.length} active • Updated ${myStories.last.timeAgo}",
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: colors.textMuted,
+                              ),
+                            ),
+                            trailing: IconButton.filledTonal(
+                              icon: const Icon(Icons.add, size: 20),
+                              tooltip: "Add new story",
+                              onPressed: () => showCreateStoryDialog(context),
+                            ),
+                            onTap: () {
+                              if (myStories.isNotEmpty) {
+                                _openViewer(myStories);
+                              } else {
+                                showCreateStoryDialog(context);
+                              }
+                            },
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+                        if (recent.isNotEmpty) ...[
+                          Text(
+                            "RECENT UPDATES",
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.6,
+                              color: colors.textMuted,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          ...recent.map((group) => _StoryListCard(
+                                group: group,
+                                hasUnviewed: true,
+                                onTap: () => _openViewer(group),
+                              )),
+                          const SizedBox(height: 16),
+                        ],
+                        if (viewed.isNotEmpty) ...[
+                          Text(
+                            "VIEWED UPDATES",
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.6,
+                              color: colors.textMuted,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          ...viewed.map((group) => _StoryListCard(
+                                group: group,
+                                hasUnviewed: false,
+                                onTap: () => _openViewer(group),
+                              )),
+                        ],
+                        if (recent.isEmpty && viewed.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 32),
+                            child: Center(
+                              child: Text(
+                                "No stories from other users yet.\nPost a story to share with everyone for 24 hours!",
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: colors.textMuted,
+                                  height: 1.5,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StoryListCard extends StatelessWidget {
+  const _StoryListCard({
+    required this.group,
+    required this.hasUnviewed,
+    required this.onTap,
+  });
+
+  final List<CloudStory> group;
+  final bool hasUnviewed;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final latest = group.last;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: colors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: colors.border),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: ListTile(
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          leading: Container(
+            padding: const EdgeInsets.all(2.5),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: hasUnviewed
+                    ? kAccentOnlineColor
+                    : colors.textMuted.withValues(alpha: 0.4),
+                width: 2.5,
+              ),
+            ),
+            child: UserAvatar(
+              radius: 22,
+              avatarId: latest.userAvatar,
+            ),
+          ),
+          title: Text(
+            latest.userName,
+            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+          ),
+          subtitle: Text(
+            "${group.length} ${group.length == 1 ? 'story' : 'stories'} • ${latest.timeAgo}",
+            style: TextStyle(fontSize: 12.5, color: colors.textMuted),
+          ),
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: onTap,
+        ),
+      ),
+    );
+  }
+}

@@ -408,14 +408,19 @@ class FirebaseChatService {
     required String username,
     required String email,
     required String password,
+    String phone = '',
   }) async {
     if (!isReady) {
-      return appState.signUp(
+      final err = appState.signUp(
         name: name,
         username: username,
         email: email,
         password: password,
       );
+      if (err == null && phone.trim().isNotEmpty) {
+        appState.updateProfile(phone: phone.trim());
+      }
+      return err;
     }
     try {
       String? uid;
@@ -443,13 +448,17 @@ class FirebaseChatService {
           ? username.trim()
           : '@${username.trim()}';
 
+      final cleanPhone =
+          phone.trim().isNotEmpty ? phone.trim() : appState.phone;
+
       await _db.collection('users').doc(uid).set({
         'uid': uid,
         'name': name.trim(),
         'username': formattedUsername,
         'email': email.trim().toLowerCase(),
         'bio': appState.bio,
-        'phone': appState.phone,
+        'phone': cleanPhone,
+        'phoneVerified': phone.trim().isNotEmpty,
         'location': appState.location,
         'avatarId': appState.avatarAsset,
         'isOnline': true,
@@ -462,6 +471,7 @@ class FirebaseChatService {
         name: name.trim(),
         username: formattedUsername,
         email: email.trim().toLowerCase(),
+        phone: cleanPhone,
       );
       return null;
     } on FirebaseAuthException catch (e) {
@@ -853,7 +863,21 @@ class FirebaseChatService {
         .map((snap) => snap.docs.map(CloudMessage.fromDoc).toList());
   }
 
-  /// Find a registered Firebase user by email or username
+  static String _digitsOnly(String raw) =>
+      raw.replaceAll(RegExp(r'[^0-9]'), '');
+
+  static bool _phonesMatch(String a, String b) {
+    final da = _digitsOnly(a);
+    final db = _digitsOnly(b);
+    if (da.length < 7 || db.length < 7) return false;
+    if (da == db) return true;
+    // Match by last 10 digits to handle country codes (e.g. +2010... vs 010...)
+    final tailA = da.length > 10 ? da.substring(da.length - 10) : da;
+    final tailB = db.length > 10 ? db.substring(db.length - 10) : db;
+    return tailA == tailB;
+  }
+
+  /// Find a registered Firebase user by email, phone number, or @username
   static Future<CloudUser?> findUserByEmailOrUsername(String query) async {
     final myUid = currentUid;
     if (!isReady || myUid == null) return null;
@@ -867,7 +891,8 @@ class FirebaseChatService {
       final user = CloudUser.fromDoc(doc);
       if (user.email.toLowerCase() == clean ||
           user.username.toLowerCase() == clean ||
-          user.username.toLowerCase() == withAt) {
+          user.username.toLowerCase() == withAt ||
+          _phonesMatch(user.phone, query)) {
         return user;
       }
     }

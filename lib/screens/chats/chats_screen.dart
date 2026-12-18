@@ -14,6 +14,7 @@ import '../messages/message_screen.dart';
 import '../people/people_tab.dart';
 import '../profile/profile_tab.dart';
 import '../settings/whatsapp_settings_dialog.dart';
+import '../stories/stories_widgets.dart';
 import 'components/body.dart';
 
 class ChatsScreen extends StatefulWidget {
@@ -39,6 +40,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
     "Media",
     "AI Assistant",
     "Archived",
+    "Stories",
   ];
 
   @override
@@ -119,7 +121,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    "Enter the other user's email address or @username to add them and start chatting.",
+                    "Enter the other user's phone number, email, or @username to add them and start chatting.",
                     style: TextStyle(
                       fontSize: 13,
                       color: AppColors.of(dialogContext).textMuted,
@@ -129,12 +131,12 @@ class _ChatsScreenState extends State<ChatsScreen> {
                   TextField(
                     controller: emailController,
                     autofocus: true,
-                    keyboardType: TextInputType.emailAddress,
+                    keyboardType: TextInputType.text,
                     onSubmitted: (_) => isSearching ? null : submitAddUser(),
                     decoration: const InputDecoration(
-                      labelText: "User Email or @username",
-                      hintText: "e.g. friend@gmail.com",
-                      prefixIcon: Icon(Icons.email_outlined),
+                      labelText: "Phone, Email, or @username",
+                      hintText: "e.g. +201012345678 or friend@gmail.com",
+                      prefixIcon: Icon(Icons.person_search_outlined),
                     ),
                   ),
                   if (errorMessage != null) ...[
@@ -306,8 +308,8 @@ class _ChatsScreenState extends State<ChatsScreen> {
                           child: TextField(
                             controller: memberSearchController,
                             decoration: const InputDecoration(
-                              labelText: "Add by email or @username",
-                              hintText: "user@gmail.com or @ali",
+                              labelText: "Add by phone, email, or @username",
+                              hintText: "+2010..., user@gmail.com, or @ali",
                               prefixIcon: Icon(Icons.person_search_outlined),
                             ),
                           ),
@@ -546,6 +548,8 @@ class _ChatsScreenState extends State<ChatsScreen> {
           if (mounted) setState(() {});
         },
       );
+    } else if (_selectedIndex == 7) {
+      mainContent = const StoriesTabPane();
     } else {
       mainContent = Column(
         children: [
@@ -642,6 +646,14 @@ class _ChatsScreenState extends State<ChatsScreen> {
                     label: "Chats",
                     selected: _selectedIndex == 0,
                     onTap: () => setState(() => _selectedIndex = 0),
+                  ),
+                  const SizedBox(height: 8),
+                  _RailItem(
+                    icon: Icons.donut_large_outlined,
+                    activeIcon: Icons.donut_large,
+                    label: "Stories",
+                    selected: _selectedIndex == 7,
+                    onTap: () => setState(() => _selectedIndex = 7),
                   ),
                   const SizedBox(height: 8),
                   _RailItem(
@@ -773,6 +785,8 @@ class _ChatsScreenState extends State<ChatsScreen> {
           archivedOnly: true,
           showLocalChats: false,
         );
+      case 7:
+        return const StoriesTabPane();
       default:
         return Body(searchQuery: _searchQuery);
     }

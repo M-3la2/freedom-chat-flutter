@@ -1,3 +1,7 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../components/primary_button.dart';
@@ -25,6 +29,7 @@ class _SigninOrSignupScreenState extends State<SigninOrSignupScreen> {
 
   final _nameController = TextEditingController();
   final _usernameController = TextEditingController();
+  final _phoneController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
@@ -33,10 +38,252 @@ class _SigninOrSignupScreenState extends State<SigninOrSignupScreen> {
   void dispose() {
     _nameController.dispose();
     _usernameController.dispose();
+    _phoneController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
     super.dispose();
+  }
+
+  /// Generates a WhatsApp-style 4-digit OTP with 4 distinct digits (e.g. 4829)
+  String _generateDistinct4DigitOtp() {
+    final rng = Random.secure();
+    final digits = List<int>.generate(10, (i) => i)..shuffle(rng);
+    return digits.take(4).join();
+  }
+
+  Future<bool> _showPhoneOtpVerificationDialog(String phone) async {
+    String currentOtp = _generateDistinct4DigitOtp();
+    final controllers = List.generate(4, (_) => TextEditingController());
+    final focusNodes = List.generate(4, (_) => FocusNode());
+    String? otpError;
+    int resendSeconds = 30;
+    Timer? countdown;
+
+    void startCountdown(void Function(void Function()) setDialogState) {
+      countdown?.cancel();
+      resendSeconds = 30;
+      countdown = Timer.periodic(const Duration(seconds: 1), (t) {
+        if (resendSeconds <= 1) {
+          t.cancel();
+          setDialogState(() => resendSeconds = 0);
+        } else {
+          setDialogState(() => resendSeconds--);
+        }
+      });
+    }
+
+    final verified = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogCtx) {
+        bool timerStarted = false;
+        return StatefulBuilder(
+          builder: (dialogCtx, setDialogState) {
+            if (!timerStarted) {
+              timerStarted = true;
+              startCountdown(setDialogState);
+            }
+            final colors = AppColors.of(dialogCtx);
+            final formattedCode = currentOtp.split('').join(' ');
+
+            void verifyNow() {
+              final entered = controllers.map((c) => c.text.trim()).join();
+              if (entered.length < 4) {
+                setDialogState(
+                  () => otpError = "Please enter all 4 verification digits.",
+                );
+                return;
+              }
+              if (entered != currentOtp) {
+                setDialogState(
+                  () => otpError = "Incorrect code. Check the SMS code above.",
+                );
+                return;
+              }
+              countdown?.cancel();
+              Navigator.pop(dialogCtx, true);
+            }
+
+            return AlertDialog(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
+              title: const Row(
+                children: [
+                  Icon(Icons.sms_outlined, color: kPrimaryColor),
+                  SizedBox(width: 8),
+                  Text("Verify Phone Number"),
+                ],
+              ),
+              content: SizedBox(
+                width: 390,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Simulated WhatsApp SMS delivery banner
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: kAccentOnlineColor.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: kAccentOnlineColor.withValues(alpha: 0.45),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.mark_chat_read_outlined,
+                            color: kAccentOnlineColor,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  "SMS sent to $phone",
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: kAccentOnlineColor,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  "Your Freedom Chat code is: $formattedCode",
+                                  style: const TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      "Enter the 4-digit verification code sent to $phone:",
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 13, color: colors.textMuted),
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: List.generate(4, (i) {
+                        return SizedBox(
+                          width: 56,
+                          child: TextField(
+                            controller: controllers[i],
+                            focusNode: focusNodes[i],
+                            autofocus: i == 0,
+                            textAlign: TextAlign.center,
+                            keyboardType: TextInputType.number,
+                            maxLength: 1,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.digitsOnly,
+                            ],
+                            style: const TextStyle(
+                              fontSize: 22,
+                              fontWeight: FontWeight.w700,
+                            ),
+                            decoration: InputDecoration(
+                              counterText: '',
+                              contentPadding:
+                                  const EdgeInsets.symmetric(vertical: 12),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            onChanged: (val) {
+                              setDialogState(() => otpError = null);
+                              if (val.isNotEmpty && i < 3) {
+                                focusNodes[i + 1].requestFocus();
+                              } else if (val.isEmpty && i > 0) {
+                                focusNodes[i - 1].requestFocus();
+                              }
+                            },
+                            onSubmitted: (_) => verifyNow(),
+                          ),
+                        );
+                      }),
+                    ),
+                    if (otpError != null) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        otpError!,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: kErrorColor,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 10),
+                    Center(
+                      child: TextButton(
+                        onPressed: resendSeconds > 0
+                            ? null
+                            : () {
+                                setDialogState(() {
+                                  currentOtp = _generateDistinct4DigitOtp();
+                                  for (final c in controllers) {
+                                    c.clear();
+                                  }
+                                  otpError = null;
+                                });
+                                focusNodes[0].requestFocus();
+                                startCountdown(setDialogState);
+                              },
+                        child: Text(
+                          resendSeconds > 0
+                              ? "Resend code in ${resendSeconds}s"
+                              : "Resend new 4-digit code",
+                          style: const TextStyle(fontSize: 12.5),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () {
+                    countdown?.cancel();
+                    Navigator.pop(dialogCtx, false);
+                  },
+                  child: const Text("Cancel"),
+                ),
+                ElevatedButton.icon(
+                  onPressed: verifyNow,
+                  icon: const Icon(Icons.verified_outlined, size: 17),
+                  label: const Text("Verify & Continue"),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: kPrimaryColor,
+                    foregroundColor: Colors.white,
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    countdown?.cancel();
+    for (final c in controllers) {
+      c.dispose();
+    }
+    for (final f in focusNodes) {
+      f.dispose();
+    }
+    return verified == true;
   }
 
   void _switchMode(bool signUp) {
@@ -62,6 +309,13 @@ class _SigninOrSignupScreenState extends State<SigninOrSignupScreen> {
     setState(() => _authError = null);
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
+    if (_isSignUp) {
+      final phone = _phoneController.text.trim();
+      final verified = await _showPhoneOtpVerificationDialog(phone);
+      if (!mounted) return;
+      if (!verified) return;
+    }
+
     setState(() => _isLoading = true);
     String? error;
     if (_isSignUp) {
@@ -70,6 +324,7 @@ class _SigninOrSignupScreenState extends State<SigninOrSignupScreen> {
         username: _usernameController.text,
         email: _emailController.text,
         password: _passwordController.text,
+        phone: _phoneController.text,
       );
     } else {
       error = await FirebaseChatService.signIn(
@@ -250,6 +505,25 @@ class _SigninOrSignupScreenState extends State<SigninOrSignupScreen> {
                               validator: (v) {
                                 if (v == null || v.trim().length < 2) {
                                   return "Please enter a username";
+                                }
+                                return null;
+                              },
+                            ),
+                            const SizedBox(height: 12),
+                            TextFormField(
+                              controller: _phoneController,
+                              keyboardType: TextInputType.phone,
+                              textInputAction: TextInputAction.next,
+                              decoration: const InputDecoration(
+                                labelText: "Phone Number",
+                                hintText: "e.g. +20 10 1234 5678",
+                                prefixIcon: Icon(Icons.phone_outlined),
+                              ),
+                              validator: (v) {
+                                final digits = (v ?? '')
+                                    .replaceAll(RegExp(r'[^0-9]'), '');
+                                if (digits.length < 8) {
+                                  return "Enter a valid phone number (at least 8 digits)";
                                 }
                                 return null;
                               },

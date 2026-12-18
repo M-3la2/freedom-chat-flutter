@@ -158,8 +158,9 @@ class _PeopleTabState extends State<PeopleTab> {
                                         _addUserByEmailOrUsername(),
                                     decoration: const InputDecoration(
                                       labelText:
-                                          "Add user by email or @username",
-                                      hintText: "e.g. mooo@gmail.com or @momo",
+                                          "Add user by phone, email, or @username",
+                                      hintText:
+                                          "e.g. +201012345678, mo@gmail.com, or @mo",
                                       prefixIcon:
                                           Icon(Icons.person_search_outlined),
                                       isDense: true,

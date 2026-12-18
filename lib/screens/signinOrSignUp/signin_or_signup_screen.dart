@@ -299,8 +299,8 @@ class _SigninOrSignupScreenState extends State<SigninOrSignupScreen> {
     setState(() {
       _isSignUp = false;
       _authError = null;
-      _emailController.text = "mo@gmail.com";
-      _passwordController.text = "dodo12";
+      _emailController.text = "ahmed22@gmail.com";
+      _passwordController.text = "222222";
     });
   }
 
@@ -620,7 +620,7 @@ class _SigninOrSignupScreenState extends State<SigninOrSignupScreen> {
                             TextButton(
                               onPressed: _fillDemoCredentials,
                               child: Text(
-                                "Use Demo Account (mo@gmail.com)",
+                                "Use Demo Account (ahmed22@gmail.com)",
                                 style: TextStyle(
                                   color: colors.textMuted,
                                   fontSize: 13,

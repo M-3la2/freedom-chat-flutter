@@ -73,10 +73,10 @@ class CallRecord {
 
 class AppState extends ChangeNotifier {
   static final UserAccount defaultDemoAccount = UserAccount(
-    name: "Mo",
-    username: "@mo",
-    email: "mo@gmail.com",
-    password: "dodo12",
+    name: "Ahmed",
+    username: "@ahmed22",
+    email: "ahmed22@gmail.com",
+    password: "222222",
   );
 
   // Registered local accounts (default demo account pre-loaded)
@@ -85,11 +85,11 @@ class AppState extends ChangeNotifier {
   ];
 
   // Editable user profile
-  String name = "Mo";
-  String username = "@mo";
+  String name = "Ahmed";
+  String username = "@ahmed22";
   String bio = "Available — building cool Flutter apps.";
   String phone = "+1 (555) 234-5678";
-  String email = "mo@gmail.com";
+  String email = "ahmed22@gmail.com";
   String location = "Cairo, Egypt";
   String status = "Online";
   String avatarAsset = "ai_bot_blue";
@@ -353,7 +353,7 @@ class AppState extends ChangeNotifier {
             .whereType<Map<String, dynamic>>()
             .map(UserAccount.fromJson));
     }
-    if (!accounts.any((a) => a.email.toLowerCase() == 'mo@gmail.com')) {
+    if (!accounts.any((a) => a.email.toLowerCase() == 'ahmed22@gmail.com')) {
       accounts.insert(0, defaultDemoAccount);
     }
 

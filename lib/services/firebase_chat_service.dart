@@ -507,11 +507,11 @@ class FirebaseChatService {
         );
         if (rest.error != null) {
           // Auto-create demo account in Firebase if not registered yet
-          if (email.trim().toLowerCase() == 'mo@gmail.com' &&
-              password == 'dodo12') {
+          if (email.trim().toLowerCase() == 'ahmed22@gmail.com' &&
+              password == '222222') {
             return await signUp(
-              name: 'Mo',
-              username: '@mo',
+              name: 'Ahmed',
+              username: '@ahmed22',
               email: email,
               password: password,
             );
@@ -568,11 +568,11 @@ class FirebaseChatService {
       }
       return null;
     } on FirebaseAuthException catch (e) {
-      if (email.trim().toLowerCase() == 'mo@gmail.com' &&
-          password == 'dodo12') {
+      if (email.trim().toLowerCase() == 'ahmed22@gmail.com' &&
+          password == '222222') {
         final createErr = await signUp(
-          name: 'Mo',
-          username: '@mo',
+          name: 'Ahmed',
+          username: '@ahmed22',
           email: email,
           password: password,
         );

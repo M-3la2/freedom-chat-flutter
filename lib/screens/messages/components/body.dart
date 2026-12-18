@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../constants.dart';
+import '../../../models/app_state.dart';
 import '../../../models/chat.dart';
 import '../../../models/chat_message.dart';
+import '../../../models/chat_theme.dart';
 import '../../../services/smart_reply_service.dart';
 import '../../../services/storage_service.dart';
 import '../../../theme.dart';
@@ -328,9 +330,11 @@ class _BodyState extends State<Body> {
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
+    final brightness = Theme.of(context).brightness;
+    final chatTheme = chatThemeById(appState.themeFor('ai_assistant'));
     final messages = widget.chat.messages;
     return Container(
-      color: colors.canvas,
+      color: chatTheme.canvasFor(brightness),
       child: Column(
         children: [
           Expanded(

@@ -12,10 +12,12 @@ import '../../components/ai_avatar.dart';
 import '../../constants.dart';
 import '../../models/app_state.dart';
 import '../../models/chat_message.dart';
+import '../../models/chat_theme.dart';
 import '../../services/firebase_chat_service.dart';
 import '../../services/storage_service.dart';
 import '../../theme.dart';
 import '../calls/live_call_screen.dart';
+import '../media/media_gallery_screen.dart';
 import 'components/audio_message.dart';
 import 'components/emoji_picker_panel.dart';
 import 'components/file_message.dart';
@@ -916,6 +918,125 @@ class _CloudChatPaneState extends State<CloudChatPane> {
                         const SizedBox(height: 12),
                         Divider(color: colors.border),
                         const SizedBox(height: 8),
+                        // Per-chat Media, Links & Docs
+                        ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(
+                            Icons.photo_library_outlined,
+                            color: kPrimaryColor,
+                          ),
+                          title: const Text(
+                            "Media, Links & Docs",
+                            style: TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          subtitle: const Text(
+                            "View photos, videos, links & files in this chat",
+                            style: TextStyle(fontSize: 12),
+                          ),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                          onTap: () {
+                            Navigator.pop(dialogCtx);
+                            showChatMediaDialog(this.context, room);
+                          },
+                        ),
+                        const SizedBox(height: 6),
+                        // Per-chat Theme picker
+                        const Text(
+                          "Chat Theme",
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: kChatThemes.map((preset) {
+                            final currentId = appState.themeFor(room.id);
+                            final isSelected = currentId == preset.id;
+                            return Tooltip(
+                              message: preset.label,
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(20),
+                                onTap: () {
+                                  appState.setChatTheme(room.id, preset.id);
+                                  setDialogState(() {});
+                                },
+                                child: Container(
+                                  width: 30,
+                                  height: 30,
+                                  decoration: BoxDecoration(
+                                    color: preset.swatch,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: isSelected
+                                          ? colors.textPrimary
+                                          : Colors.transparent,
+                                      width: 2.5,
+                                    ),
+                                  ),
+                                  child: isSelected
+                                      ? const Icon(
+                                          Icons.check,
+                                          size: 16,
+                                          color: Colors.white,
+                                        )
+                                      : null,
+                                ),
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                        const SizedBox(height: 10),
+                        // Archive & Mute quick actions
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: () {
+                                  appState.toggleArchived(room.id);
+                                  setDialogState(() {});
+                                },
+                                icon: Icon(
+                                  appState.archivedRooms.contains(room.id)
+                                      ? Icons.unarchive_outlined
+                                      : Icons.archive_outlined,
+                                  size: 17,
+                                ),
+                                label: Text(
+                                  appState.archivedRooms.contains(room.id)
+                                      ? "Unarchive"
+                                      : "Archive",
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: () {
+                                  appState.toggleMuted(room.id);
+                                  setDialogState(() {});
+                                },
+                                icon: Icon(
+                                  appState.mutedRooms.contains(room.id)
+                                      ? Icons.notifications_active_outlined
+                                      : Icons.notifications_off_outlined,
+                                  size: 17,
+                                ),
+                                label: Text(
+                                  appState.mutedRooms.contains(room.id)
+                                      ? "Unmute"
+                                      : "Mute",
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        Divider(color: colors.border),
+                        const SizedBox(height: 8),
                         OutlinedButton.icon(
                           onPressed: () async {
                             Navigator.pop(dialogCtx);
@@ -976,8 +1097,11 @@ class _CloudChatPaneState extends State<CloudChatPane> {
                     : "Group • ${room.participants.length} members • Tap for settings")
                 : "Real-Time Chatroom");
 
+        final brightness = Theme.of(context).brightness;
+        final chatTheme = chatThemeById(appState.themeFor(room.id));
+
         return Container(
-          color: colors.canvas,
+          color: chatTheme.canvasFor(brightness),
           child: Column(
             children: [
               Container(
@@ -1058,6 +1182,12 @@ class _CloudChatPaneState extends State<CloudChatPane> {
                         ),
                       ),
                     ),
+                    IconButton.filledTonal(
+                      icon: const Icon(Icons.photo_library_outlined, size: 20),
+                      tooltip: "Chat media, links & docs",
+                      onPressed: () => showChatMediaDialog(context, room),
+                    ),
+                    const SizedBox(width: 6),
                     IconButton.filledTonal(
                       icon: Icon(
                         _isSearchingInChat ? Icons.close : Icons.search,
@@ -1323,8 +1453,8 @@ class _CloudChatPaneState extends State<CloudChatPane> {
                         ),
                         decoration: BoxDecoration(
                           color: isMine
-                              ? colors.bubbleSent
-                              : colors.bubbleReceived,
+                              ? chatTheme.sentBubble
+                              : chatTheme.receivedFor(brightness),
                           borderRadius: BorderRadius.only(
                             topLeft: const Radius.circular(18),
                             topRight: const Radius.circular(18),
@@ -1391,7 +1521,7 @@ class _CloudChatPaneState extends State<CloudChatPane> {
                             Text(
                               msg.text,
                               style: TextStyle(
-                                fontSize: 14.5,
+                                fontSize: 14.5 * appState.chatFontScale,
                                 height: 1.4,
                                 color: isMine
                                     ? Colors.white

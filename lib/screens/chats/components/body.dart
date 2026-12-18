@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../components/ai_avatar.dart';
 import '../../../components/filled_outline_button.dart';
 import '../../../constants.dart';
+import '../../../models/app_state.dart';
 import '../../../models/chat.dart';
 import '../../../services/firebase_chat_service.dart';
 import '../../../theme.dart';
@@ -21,6 +22,8 @@ class Body extends StatefulWidget {
     this.onSelectCloudRoom,
     this.onSearchChanged,
     this.showInlineHeader = false,
+    this.archivedOnly = false,
+    this.showLocalChats = true,
     this.onAddContact,
     this.onCreateGroup,
   });
@@ -32,6 +35,8 @@ class Body extends StatefulWidget {
   final ValueChanged<CloudChatroom>? onSelectCloudRoom;
   final ValueChanged<String>? onSearchChanged;
   final bool showInlineHeader;
+  final bool archivedOnly;
+  final bool showLocalChats;
   final VoidCallback? onAddContact;
   final VoidCallback? onCreateGroup;
 
@@ -53,15 +58,17 @@ class _BodyState extends State<Body> {
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final query = widget.searchQuery.trim().toLowerCase();
-    final visibleChats = chatsData.where((chat) {
-      if (_showActiveOnly && !chat.isActive) return false;
-      if (query.isNotEmpty &&
-          !chat.name.toLowerCase().contains(query) &&
-          !chat.lastMessage.toLowerCase().contains(query)) {
-        return false;
-      }
-      return true;
-    }).toList();
+    final visibleChats = (!widget.showLocalChats || widget.archivedOnly)
+        ? const <Chat>[]
+        : chatsData.where((chat) {
+            if (_showActiveOnly && !chat.isActive) return false;
+            if (query.isNotEmpty &&
+                !chat.name.toLowerCase().contains(query) &&
+                !chat.lastMessage.toLowerCase().contains(query)) {
+              return false;
+            }
+            return true;
+          }).toList();
 
     return Container(
       color: colors.surface,
@@ -73,14 +80,14 @@ class _BodyState extends State<Body> {
               child: Row(
                 children: [
                   Text(
-                    "Messages",
+                    widget.archivedOnly ? "Archived" : "Messages",
                     style: Theme.of(context).textTheme.titleLarge?.copyWith(
                           fontWeight: FontWeight.w700,
                           letterSpacing: -0.4,
                         ),
                   ),
                   const Spacer(),
-                  if (widget.onCreateGroup != null) ...[
+                  if (!widget.archivedOnly && widget.onCreateGroup != null) ...[
                     IconButton.filledTonal(
                       icon: const Icon(Icons.group_add_outlined, size: 20),
                       tooltip: "Create group",
@@ -88,7 +95,7 @@ class _BodyState extends State<Body> {
                     ),
                     const SizedBox(width: 6),
                   ],
-                  if (widget.onAddContact != null)
+                  if (!widget.archivedOnly && widget.onAddContact != null)
                     IconButton.filledTonal(
                       icon: const Icon(Icons.person_add_alt_1_outlined, size: 20),
                       tooltip: "Add user by email",
@@ -137,14 +144,18 @@ class _BodyState extends State<Body> {
             ),
           ),
           Divider(height: 1, color: colors.border),
-          const StoriesTray(),
-          Divider(height: 1, color: colors.border),
+          if (!widget.archivedOnly) ...[
+            const StoriesTray(),
+            Divider(height: 1, color: colors.border),
+          ],
           Expanded(
             child: StreamBuilder<List<CloudChatroom>>(
               stream: _cloudRoomsStream,
               builder: (context, cloudSnap) {
                 final myUid = FirebaseChatService.currentUid ?? '';
                 final cloudRooms = (cloudSnap.data ?? const []).where((room) {
+                  final isArchived = appState.archivedRooms.contains(room.id);
+                  if (widget.archivedOnly != isArchived) return false;
                   if (query.isEmpty) return true;
                   return room
                           .displayName(myUid)
@@ -155,9 +166,15 @@ class _BodyState extends State<Body> {
 
                 if (cloudRooms.isEmpty && visibleChats.isEmpty) {
                   return Center(
-                    child: Text(
-                      "No conversations found",
-                      style: TextStyle(color: colors.textMuted),
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Text(
+                        widget.archivedOnly
+                            ? "No archived chats or groups yet.\nArchive any chat from its settings or archive button."
+                            : "No conversations yet.\nClick + above to add a user by email!",
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: colors.textMuted, height: 1.5),
+                      ),
                     ),
                   );
                 }
@@ -301,6 +318,23 @@ class _BodyState extends State<Body> {
                                           ),
                                         ],
                                       ),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    IconButton(
+                                      icon: Icon(
+                                        widget.archivedOnly
+                                            ? Icons.unarchive_outlined
+                                            : Icons.archive_outlined,
+                                        size: 17,
+                                        color: colors.textMuted,
+                                      ),
+                                      tooltip: widget.archivedOnly
+                                          ? "Unarchive"
+                                          : "Archive",
+                                      visualDensity: VisualDensity.compact,
+                                      onPressed: () {
+                                        appState.toggleArchived(room.id);
+                                      },
                                     ),
                                   ],
                                 ),

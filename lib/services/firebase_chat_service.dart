@@ -103,6 +103,8 @@ class CloudChatroom {
   final String? groupImageBase64;
   final String adminUid;
   final Map<String, String> typingUsers;
+  final String lastSenderUid;
+  final String lastSenderName;
 
   CloudChatroom({
     required this.id,
@@ -118,6 +120,8 @@ class CloudChatroom {
     this.groupImageBase64,
     this.adminUid = '',
     this.typingUsers = const {},
+    this.lastSenderUid = '',
+    this.lastSenderName = '',
   });
 
   String otherUid(String myUid) {
@@ -169,7 +173,50 @@ class CloudChatroom {
       typingUsers: Map<String, String>.from(
         (data['typingUsers'] as Map<String, dynamic>?) ?? const {},
       ),
+      lastSenderUid: (data['lastSenderUid'] as String?) ?? '',
+      lastSenderName: (data['lastSenderName'] as String?) ?? '',
     );
+  }
+}
+
+enum CloudMediaKind { photo, video, link, doc, voice }
+
+class CloudMediaItem {
+  final CloudMediaKind kind;
+  final String roomId;
+  final String roomName;
+  final String senderName;
+  final DateTime createdAt;
+  final String? fileName;
+  final String? fileBase64;
+  final int? fileSizeBytes;
+  final String? url;
+  final String? text;
+
+  CloudMediaItem({
+    required this.kind,
+    required this.roomId,
+    required this.roomName,
+    required this.senderName,
+    required this.createdAt,
+    this.fileName,
+    this.fileBase64,
+    this.fileSizeBytes,
+    this.url,
+    this.text,
+  });
+
+  int get storageBytes =>
+      fileSizeBytes ?? (fileBase64 == null ? 0 : (fileBase64!.length * 3) ~/ 4);
+
+  static bool isVideoName(String name) {
+    final lower = name.toLowerCase();
+    return lower.endsWith('.mp4') ||
+        lower.endsWith('.mov') ||
+        lower.endsWith('.webm') ||
+        lower.endsWith('.mkv') ||
+        lower.endsWith('.avi') ||
+        lower.endsWith('.m4v');
   }
 }
 
@@ -469,6 +516,9 @@ class FirebaseChatService {
       final snap = await docRef.get();
       if (snap.exists) {
         final user = CloudUser.fromDoc(snap);
+        appState.loadSettingsFromJson(
+          snap.data()?['settings'] as Map<String, dynamic>?,
+        );
         appState.updateProfile(
           name: user.name,
           username: user.username,
@@ -530,10 +580,92 @@ class FirebaseChatService {
         'phone': appState.phone,
         'location': appState.location,
         'avatarId': appState.avatarAsset,
-        'isOnline': true,
+        'isOnline': appState.showActiveStatus,
         'updatedAt': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
     } catch (_) {}
+  }
+
+  /// Sync WhatsApp-style settings (privacy, notifications, themes, archive...)
+  static Future<void> syncSettings() async {
+    final uid = currentUid;
+    if (!isReady || uid == null) return;
+    try {
+      await _db.collection('users').doc(uid).set({
+        'settings': appState.settingsToJson(),
+        'isOnline': appState.showActiveStatus,
+      }, SetOptions(merge: true));
+    } catch (_) {}
+  }
+
+  /// Fetch every message of the given rooms and classify them into
+  /// media (photos/videos), links and docs — like WhatsApp's Media tab.
+  static Future<List<CloudMediaItem>> fetchMediaItems(
+    List<CloudChatroom> rooms,
+  ) async {
+    final myUid = currentUid;
+    if (!isReady || myUid == null) return const [];
+    final items = <CloudMediaItem>[];
+    final urlRegex = RegExp(r'(https?:\/\/[^\s]+|www\.[^\s]+)');
+    await Future.wait(rooms.map((room) async {
+      try {
+        final snap = await _db
+            .collection('chatrooms')
+            .doc(room.id)
+            .collection('messages')
+            .get();
+        for (final doc in snap.docs) {
+          final msg = CloudMessage.fromDoc(doc);
+          if (msg.isDeleted) continue;
+          final roomName = room.displayName(myUid);
+          if (msg.type == 'image' || msg.type == 'file') {
+            final name = msg.fileName ?? msg.text;
+            final kind = msg.type == 'image'
+                ? CloudMediaKind.photo
+                : (CloudMediaItem.isVideoName(name)
+                    ? CloudMediaKind.video
+                    : CloudMediaKind.doc);
+            items.add(CloudMediaItem(
+              kind: kind,
+              roomId: room.id,
+              roomName: roomName,
+              senderName: msg.senderUid == myUid ? 'You' : msg.senderName,
+              createdAt: msg.createdAt,
+              fileName: name,
+              fileBase64: msg.fileBase64,
+              fileSizeBytes: msg.fileSizeBytes,
+            ));
+          } else if (msg.type == 'audio') {
+            items.add(CloudMediaItem(
+              kind: CloudMediaKind.voice,
+              roomId: room.id,
+              roomName: roomName,
+              senderName: msg.senderUid == myUid ? 'You' : msg.senderName,
+              createdAt: msg.createdAt,
+              fileName: 'Voice message (${msg.audioDurationSeconds ?? 0}s)',
+              fileBase64: msg.audioBase64,
+              fileSizeBytes: msg.audioBase64 == null
+                  ? 0
+                  : (msg.audioBase64!.length * 3) ~/ 4,
+            ));
+          } else if (msg.type == 'text') {
+            for (final match in urlRegex.allMatches(msg.text)) {
+              items.add(CloudMediaItem(
+                kind: CloudMediaKind.link,
+                roomId: room.id,
+                roomName: roomName,
+                senderName: msg.senderUid == myUid ? 'You' : msg.senderName,
+                createdAt: msg.createdAt,
+                url: match.group(0),
+                text: msg.text,
+              ));
+            }
+          }
+        }
+      } catch (_) {}
+    }));
+    items.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return items;
   }
 
   static Future<void> signOut() async {
@@ -949,6 +1081,8 @@ class FirebaseChatService {
     });
     await roomRef.set({
       'lastMessage': isImage ? '📷 $fileName' : '📎 $fileName',
+      'lastSenderUid': myUid,
+      'lastSenderName': appState.name,
       'updatedAt': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
 
@@ -1056,6 +1190,8 @@ class FirebaseChatService {
     });
     await roomRef.set({
       'lastMessage': '🎤 Voice message (${durationSeconds}s)',
+      'lastSenderUid': myUid,
+      'lastSenderName': appState.name,
       'updatedAt': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
   }
@@ -1121,6 +1257,8 @@ class FirebaseChatService {
     });
     await roomRef.set({
       'lastMessage': previewText ?? text,
+      'lastSenderUid': myUid,
+      'lastSenderName': appState.name,
       'updatedAt': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
   }
@@ -1164,6 +1302,7 @@ class FirebaseChatService {
   ) async {
     final myUid = currentUid;
     if (!isReady || myUid == null) return;
+    if (!appState.readReceiptsEnabled) return;
     final unseen = messages
         .where((m) => m.senderUid != myUid && !m.seenBy.contains(myUid))
         .toList();

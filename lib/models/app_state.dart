@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../services/firebase_chat_service.dart';
 import '../services/storage_service.dart';
+import 'chat.dart' show kLegacyDummyChatNames;
 
 class UserAccount {
   final String name;
@@ -101,38 +102,142 @@ class AppState extends ChangeNotifier {
   bool readReceiptsEnabled = true;
   String geminiApiKey = const String.fromEnvironment('GEMINI_API_KEY');
 
+  // WhatsApp-style settings (synced to Firestore users/{uid}.settings)
+  String lastSeenVisibility = 'Everyone'; // Everyone, My contacts, Nobody
+  String profilePhotoVisibility = 'Everyone';
+  bool showMessagePreviews = true;
+  bool notificationSound = true;
+  bool groupNotifications = true;
+  bool enterToSend = true;
+  String chatFontSize = 'Medium'; // Small, Medium, Large
+  bool keepChatsArchived = true;
+  bool autoDownloadPhotos = true;
+  bool autoDownloadFiles = true;
+  bool lowDataCalls = false;
+  String defaultChatTheme = 'default';
+  final Map<String, String> chatThemes = {};
+  final Set<String> archivedRooms = {};
+  final Set<String> mutedRooms = {};
+
+  double get chatFontScale => switch (chatFontSize) {
+        'Small' => 0.9,
+        'Large' => 1.15,
+        _ => 1.0,
+      };
+
+  String themeFor(String chatKey) => chatThemes[chatKey] ?? defaultChatTheme;
+
+  Map<String, dynamic> settingsToJson() => {
+        'notificationsEnabled': notificationsEnabled,
+        'showActiveStatus': showActiveStatus,
+        'readReceiptsEnabled': readReceiptsEnabled,
+        'lastSeenVisibility': lastSeenVisibility,
+        'profilePhotoVisibility': profilePhotoVisibility,
+        'showMessagePreviews': showMessagePreviews,
+        'notificationSound': notificationSound,
+        'groupNotifications': groupNotifications,
+        'enterToSend': enterToSend,
+        'chatFontSize': chatFontSize,
+        'keepChatsArchived': keepChatsArchived,
+        'autoDownloadPhotos': autoDownloadPhotos,
+        'autoDownloadFiles': autoDownloadFiles,
+        'lowDataCalls': lowDataCalls,
+        'defaultChatTheme': defaultChatTheme,
+        'chatThemes': Map<String, String>.from(chatThemes),
+        'archivedRooms': archivedRooms.toList(),
+        'mutedRooms': mutedRooms.toList(),
+        'themeMode': themeMode.name,
+      };
+
+  void loadSettingsFromJson(Map<String, dynamic>? json, {bool notify = true}) {
+    if (json == null) return;
+    notificationsEnabled =
+        (json['notificationsEnabled'] as bool?) ?? notificationsEnabled;
+    showActiveStatus = (json['showActiveStatus'] as bool?) ?? showActiveStatus;
+    readReceiptsEnabled =
+        (json['readReceiptsEnabled'] as bool?) ?? readReceiptsEnabled;
+    lastSeenVisibility =
+        (json['lastSeenVisibility'] as String?) ?? lastSeenVisibility;
+    profilePhotoVisibility =
+        (json['profilePhotoVisibility'] as String?) ?? profilePhotoVisibility;
+    showMessagePreviews =
+        (json['showMessagePreviews'] as bool?) ?? showMessagePreviews;
+    notificationSound =
+        (json['notificationSound'] as bool?) ?? notificationSound;
+    groupNotifications =
+        (json['groupNotifications'] as bool?) ?? groupNotifications;
+    enterToSend = (json['enterToSend'] as bool?) ?? enterToSend;
+    chatFontSize = (json['chatFontSize'] as String?) ?? chatFontSize;
+    keepChatsArchived =
+        (json['keepChatsArchived'] as bool?) ?? keepChatsArchived;
+    autoDownloadPhotos =
+        (json['autoDownloadPhotos'] as bool?) ?? autoDownloadPhotos;
+    autoDownloadFiles =
+        (json['autoDownloadFiles'] as bool?) ?? autoDownloadFiles;
+    lowDataCalls = (json['lowDataCalls'] as bool?) ?? lowDataCalls;
+    defaultChatTheme =
+        (json['defaultChatTheme'] as String?) ?? defaultChatTheme;
+    final themes = json['chatThemes'];
+    if (themes is Map) {
+      chatThemes
+        ..clear()
+        ..addAll(themes.map((k, v) => MapEntry('$k', '$v')));
+    }
+    final archived = json['archivedRooms'];
+    if (archived is List) {
+      archivedRooms
+        ..clear()
+        ..addAll(archived.map((e) => '$e'));
+    }
+    final muted = json['mutedRooms'];
+    if (muted is List) {
+      mutedRooms
+        ..clear()
+        ..addAll(muted.map((e) => '$e'));
+    }
+    final mode = json['themeMode'] as String?;
+    if (mode != null) {
+      themeMode = ThemeMode.values.firstWhere(
+        (m) => m.name == mode,
+        orElse: () => themeMode,
+      );
+    }
+    if (notify) notifyListeners();
+  }
+
+  /// Apply a settings change, persist locally and sync to the cloud.
+  void updateSettings(void Function() change) {
+    change();
+    _commit();
+    FirebaseChatService.syncSettings();
+  }
+
+  void setChatTheme(String? chatKey, String themeId) {
+    updateSettings(() {
+      if (chatKey == null) {
+        defaultChatTheme = themeId;
+      } else if (themeId == 'inherit') {
+        chatThemes.remove(chatKey);
+      } else {
+        chatThemes[chatKey] = themeId;
+      }
+    });
+  }
+
+  void toggleArchived(String roomId) {
+    updateSettings(() {
+      if (!archivedRooms.remove(roomId)) archivedRooms.add(roomId);
+    });
+  }
+
+  void toggleMuted(String roomId) {
+    updateSettings(() {
+      if (!mutedRooms.remove(roomId)) mutedRooms.add(roomId);
+    });
+  }
+
   // Call history
-  final List<CallRecord> calls = [
-    CallRecord(
-      name: "Jenny Wilson",
-      image: "assets/images/user.png",
-      time: "Today, 10:24 AM",
-      isVideo: false,
-      isOutgoing: true,
-    ),
-    CallRecord(
-      name: "Esther Howard",
-      image: "assets/images/user_2.png",
-      time: "Today, 9:15 AM",
-      isVideo: true,
-      isOutgoing: false,
-    ),
-    CallRecord(
-      name: "Ralph Edwards",
-      image: "assets/images/user_3.png",
-      time: "Yesterday, 6:40 PM",
-      isVideo: false,
-      isOutgoing: false,
-      isMissed: true,
-    ),
-    CallRecord(
-      name: "Jacob Jones",
-      image: "assets/images/user_4.png",
-      time: "2 days ago",
-      isVideo: true,
-      isOutgoing: true,
-    ),
-  ];
+  final List<CallRecord> calls = [];
 
   ImageProvider get avatarImageProvider {
     if (!kIsWeb &&
@@ -158,6 +263,7 @@ class AppState extends ChangeNotifier {
         'showActiveStatus': showActiveStatus,
         'readReceiptsEnabled': readReceiptsEnabled,
         'geminiApiKey': geminiApiKey,
+        'settings': settingsToJson(),
         'accounts': accounts.map((a) => a.toJson()).toList(),
         'calls': calls.map((c) => c.toJson()).toList(),
       };
@@ -181,6 +287,10 @@ class AppState extends ChangeNotifier {
     showActiveStatus = (json['showActiveStatus'] as bool?) ?? showActiveStatus;
     readReceiptsEnabled =
         (json['readReceiptsEnabled'] as bool?) ?? readReceiptsEnabled;
+    loadSettingsFromJson(
+      json['settings'] as Map<String, dynamic>?,
+      notify: false,
+    );
     final savedKey = json['geminiApiKey'] as String?;
     if (savedKey != null && savedKey.isNotEmpty) {
       geminiApiKey = savedKey;
@@ -204,7 +314,8 @@ class AppState extends ChangeNotifier {
         ..clear()
         ..addAll(rawCalls
             .whereType<Map<String, dynamic>>()
-            .map(CallRecord.fromJson));
+            .map(CallRecord.fromJson)
+            .where((c) => !kLegacyDummyChatNames.contains(c.name)));
     }
     notifyListeners();
   }

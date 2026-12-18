@@ -6,13 +6,14 @@ import '../../constants.dart';
 import '../../models/app_state.dart';
 import '../../models/chat.dart';
 import '../../services/firebase_chat_service.dart';
-import '../../services/storage_service.dart';
 import '../../theme.dart';
 import '../calls/calls_tab.dart';
+import '../media/media_gallery_screen.dart';
 import '../messages/cloud_chat_pane.dart';
 import '../messages/message_screen.dart';
 import '../people/people_tab.dart';
 import '../profile/profile_tab.dart';
+import '../settings/whatsapp_settings_dialog.dart';
 import 'components/body.dart';
 
 class ChatsScreen extends StatefulWidget {
@@ -35,6 +36,9 @@ class _ChatsScreenState extends State<ChatsScreen> {
     "People",
     "Calls",
     "Profile",
+    "Media",
+    "AI Assistant",
+    "Archived",
   ];
 
   @override
@@ -469,16 +473,20 @@ class _ChatsScreenState extends State<ChatsScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     Widget mainContent;
-    if (_selectedIndex == 0) {
+    if (_selectedIndex == 0 || _selectedIndex == 6) {
+      final isArchivedView = _selectedIndex == 6;
       mainContent = Row(
         children: [
           SizedBox(
             width: 340,
             child: Body(
+              key: ValueKey('chats_list_$isArchivedView'),
               searchQuery: _searchQuery,
               selectedChat: _selectedChat,
               selectedCloudRoom: _selectedCloudRoom,
               showInlineHeader: true,
+              archivedOnly: isArchivedView,
+              showLocalChats: false,
               onAddContact: _showAddContactDialog,
               onCreateGroup: _showCreateGroupDialog,
               onSearchChanged: (value) => setState(() => _searchQuery = value),
@@ -502,30 +510,41 @@ class _ChatsScreenState extends State<ChatsScreen> {
                       _selectedCloudRoom = null;
                     }),
                   )
-                : _selectedChat != null
-                ? MessagesPane(
-                    chat: _selectedChat!,
-                    showBackButton: false,
-                    onMessageActivity: () {
-                      if (mounted) setState(() {});
-                    },
-                    onChatDeleted: () {
-                      setState(() {
-                        chatsData.remove(_selectedChat);
-                        _selectedChat =
-                            chatsData.isNotEmpty ? chatsData.first : null;
-                      });
-                      StorageService.saveAll();
-                    },
-                  )
                 : Center(
-                    child: Text(
-                      "Select a conversation to start messaging",
-                      style: TextStyle(color: colors.textMuted),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          isArchivedView
+                              ? Icons.archive_outlined
+                              : Icons.forum_outlined,
+                          size: 48,
+                          color: colors.textMuted.withValues(alpha: 0.45),
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          isArchivedView
+                              ? "Select an archived conversation"
+                              : "Select a conversation or open AI Assistant on the left",
+                          style: TextStyle(color: colors.textMuted),
+                        ),
+                      ],
                     ),
                   ),
           ),
         ],
+      );
+    } else if (_selectedIndex == 4) {
+      mainContent = const MediaGalleryPane();
+    } else if (_selectedIndex == 5) {
+      final aiChat =
+          chatsData.isNotEmpty ? chatsData.first : createDefaultAiAssistantChat();
+      mainContent = MessagesPane(
+        chat: aiChat,
+        showBackButton: false,
+        onMessageActivity: () {
+          if (mounted) setState(() {});
+        },
       );
     } else {
       mainContent = Column(
@@ -640,6 +659,34 @@ class _ChatsScreenState extends State<ChatsScreen> {
                     selected: _selectedIndex == 2,
                     onTap: () => setState(() => _selectedIndex = 2),
                   ),
+                  const SizedBox(height: 8),
+                  _RailItem(
+                    icon: Icons.photo_library_outlined,
+                    activeIcon: Icons.photo_library,
+                    label: "Media",
+                    selected: _selectedIndex == 4,
+                    onTap: () => setState(() => _selectedIndex = 4),
+                  ),
+                  const SizedBox(height: 8),
+                  _RailItem(
+                    icon: Icons.auto_awesome_outlined,
+                    activeIcon: Icons.auto_awesome,
+                    label: "AI",
+                    selected: _selectedIndex == 5,
+                    onTap: () => setState(() => _selectedIndex = 5),
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    child: Divider(height: 1),
+                  ),
+                  _RailItem(
+                    icon: Icons.archive_outlined,
+                    activeIcon: Icons.archive,
+                    label: "Archive",
+                    badgeCount: appState.archivedRooms.length,
+                    selected: _selectedIndex == 6,
+                    onTap: () => setState(() => _selectedIndex = 6),
+                  ),
                   const Spacer(),
                   IconButton(
                     tooltip:
@@ -658,9 +705,9 @@ class _ChatsScreenState extends State<ChatsScreen> {
                   ),
                   const SizedBox(height: 10),
                   Tooltip(
-                    message: "Profile",
+                    message: "Settings & Profile",
                     child: InkWell(
-                      onTap: () => setState(() => _selectedIndex = 3),
+                      onTap: () => showWhatsAppSettingsDialog(context),
                       borderRadius: BorderRadius.circular(24),
                       child: Container(
                         padding: const EdgeInsets.all(2),
@@ -707,6 +754,25 @@ class _ChatsScreenState extends State<ChatsScreen> {
         return const CallsTab();
       case 3:
         return const ProfileTab();
+      case 4:
+        return const MediaGalleryPane();
+      case 5:
+        final aiChat = chatsData.isNotEmpty
+            ? chatsData.first
+            : createDefaultAiAssistantChat();
+        return MessagesPane(
+          chat: aiChat,
+          showBackButton: false,
+          onMessageActivity: () {
+            if (mounted) setState(() {});
+          },
+        );
+      case 6:
+        return Body(
+          searchQuery: _searchQuery,
+          archivedOnly: true,
+          showLocalChats: false,
+        );
       default:
         return Body(searchQuery: _searchQuery);
     }
@@ -751,7 +817,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
   BottomNavigationBar buildBottomNavigationBar() {
     return BottomNavigationBar(
       type: BottomNavigationBarType.fixed,
-      currentIndex: _selectedIndex,
+      currentIndex: _selectedIndex < 4 ? _selectedIndex : 0,
       onTap: (value) {
         setState(() {
           _selectedIndex = value;
@@ -828,6 +894,21 @@ class _ChatsScreenState extends State<ChatsScreen> {
             },
           ),
         IconButton(
+          tooltip: "Media, Links & Docs",
+          icon: const Icon(Icons.photo_library_outlined),
+          onPressed: () => setState(() => _selectedIndex = 4),
+        ),
+        IconButton(
+          tooltip: "Archived chats",
+          icon: const Icon(Icons.archive_outlined),
+          onPressed: () => setState(() => _selectedIndex = 6),
+        ),
+        IconButton(
+          tooltip: "Settings",
+          icon: const Icon(Icons.settings_outlined),
+          onPressed: () => showWhatsAppSettingsDialog(context),
+        ),
+        IconButton(
           tooltip: isDark ? "Switch to Light Mode" : "Switch to Dark Mode",
           icon: Icon(
             isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
@@ -848,6 +929,7 @@ class _RailItem extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
+    this.badgeCount = 0,
   });
 
   final IconData icon;
@@ -855,6 +937,7 @@ class _RailItem extends StatelessWidget {
   final String label;
   final bool selected;
   final VoidCallback onTap;
+  final int badgeCount;
 
   @override
   Widget build(BuildContext context) {
@@ -866,7 +949,7 @@ class _RailItem extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 160),
-          width: 54,
+          width: 56,
           padding: const EdgeInsets.symmetric(vertical: 8),
           decoration: BoxDecoration(
             color: selected ? colors.selectedTile : Colors.transparent,
@@ -875,16 +958,44 @@ class _RailItem extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                selected ? activeIcon : icon,
-                size: 22,
-                color: selected ? kPrimaryColor : colors.textMuted,
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Icon(
+                    selected ? activeIcon : icon,
+                    size: 22,
+                    color: selected ? kPrimaryColor : colors.textMuted,
+                  ),
+                  if (badgeCount > 0)
+                    Positioned(
+                      right: -8,
+                      top: -5,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 5, vertical: 1),
+                        decoration: BoxDecoration(
+                          color: kPrimaryColor,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          "$badgeCount",
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
               ),
               const SizedBox(height: 4),
               Text(
                 label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 11,
+                  fontSize: 10.5,
                   fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                   color: selected ? kPrimaryColor : colors.textMuted,
                 ),

@@ -179,73 +179,145 @@ class _CloudChatPaneState extends State<CloudChatPane> {
     final myUid = FirebaseChatService.currentUid ?? '';
     final isMine = msg.senderUid == myUid;
     final myReaction = msg.reactions[myUid];
+    final isStarred = msg.starredBy.contains(myUid);
 
     showModalBottomSheet(
       context: context,
-      builder: (sheetCtx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // WhatsApp-style quick emoji reaction bar
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: _quickReactions.map((emoji) {
-                  final selected = myReaction == emoji;
-                  return InkWell(
-                    borderRadius: BorderRadius.circular(24),
-                    onTap: () async {
-                      Navigator.pop(sheetCtx);
-                      await FirebaseChatService.toggleReaction(
-                        roomId: widget.chatroom.id,
-                        messageId: msg.id,
-                        emoji: emoji,
-                        currentEmoji: myReaction,
-                      );
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: selected
-                            ? kPrimaryColor.withValues(alpha: 0.18)
-                            : Colors.transparent,
-                        shape: BoxShape.circle,
-                      ),
-                      child: Text(emoji, style: const TextStyle(fontSize: 26)),
+      isScrollControlled: true,
+      builder: (sheetCtx) {
+        bool showAllEmojis = false;
+        return StatefulBuilder(
+          builder: (sheetCtx, setSheetState) {
+            final colors = AppColors.of(sheetCtx);
+            Future<void> applyReaction(String emoji) async {
+              Navigator.pop(sheetCtx);
+              await FirebaseChatService.toggleReaction(
+                roomId: widget.chatroom.id,
+                messageId: msg.id,
+                emoji: emoji,
+                currentEmoji: myReaction,
+              );
+            }
+
+            return SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // WhatsApp-style quick emoji reaction bar + "+" full emoji picker
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: [
+                        ..._quickReactions.map((emoji) {
+                          final selected = myReaction == emoji;
+                          return InkWell(
+                            borderRadius: BorderRadius.circular(24),
+                            onTap: () => applyReaction(emoji),
+                            child: Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: selected
+                                    ? kPrimaryColor.withValues(alpha: 0.18)
+                                    : Colors.transparent,
+                                shape: BoxShape.circle,
+                              ),
+                              child: Text(emoji,
+                                  style: const TextStyle(fontSize: 25)),
+                            ),
+                          );
+                        }),
+                        InkWell(
+                          borderRadius: BorderRadius.circular(24),
+                          onTap: () => setSheetState(
+                            () => showAllEmojis = !showAllEmojis,
+                          ),
+                          child: Container(
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(
+                              color: showAllEmojis
+                                  ? kPrimaryColor
+                                  : colors.surfaceMuted,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: colors.border),
+                            ),
+                            child: Icon(
+                              showAllEmojis ? Icons.close : Icons.add,
+                              size: 20,
+                              color: showAllEmojis
+                                  ? Colors.white
+                                  : colors.textPrimary,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  );
-                }).toList(),
-              ),
-              const SizedBox(height: 12),
-              const Divider(height: 1),
-              ListTile(
-                leading: const Icon(Icons.reply_rounded),
-                title: const Text("Reply"),
-                onTap: () {
-                  Navigator.pop(sheetCtx);
-                  setState(() => _replyingTo = msg);
-                },
-              ),
-              if (isMine)
-                ListTile(
-                  leading: const Icon(Icons.delete_outline, color: kErrorColor),
-                  title: const Text(
-                    "Delete for everyone",
-                    style: TextStyle(color: kErrorColor),
-                  ),
-                  onTap: () async {
-                    Navigator.pop(sheetCtx);
-                    await FirebaseChatService.deleteMessageForEveryone(
-                      roomId: widget.chatroom.id,
-                      messageId: msg.id,
-                    );
-                  },
+                    if (showAllEmojis) ...[
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        height: 260,
+                        child: EmojiPickerPanel(
+                          onEmojiSelected: applyReaction,
+                          onBackspace: () {},
+                        ),
+                      ),
+                    ] else ...[
+                      const SizedBox(height: 12),
+                      const Divider(height: 1),
+                      ListTile(
+                        leading: const Icon(Icons.reply_rounded),
+                        title: const Text("Reply"),
+                        onTap: () {
+                          Navigator.pop(sheetCtx);
+                          setState(() => _replyingTo = msg);
+                        },
+                      ),
+                      ListTile(
+                        leading: Icon(
+                          isStarred
+                              ? Icons.star_rounded
+                              : Icons.star_outline_rounded,
+                          color: isStarred ? kWarninngColor : null,
+                        ),
+                        title: Text(
+                          isStarred ? "Unstar message" : "Star message",
+                        ),
+                        onTap: () async {
+                          Navigator.pop(sheetCtx);
+                          await FirebaseChatService.toggleStarMessage(
+                            roomId: widget.chatroom.id,
+                            messageId: msg.id,
+                            isCurrentlyStarred: isStarred,
+                          );
+                        },
+                      ),
+                      if (isMine)
+                        ListTile(
+                          leading: const Icon(
+                            Icons.delete_outline,
+                            color: kErrorColor,
+                          ),
+                          title: const Text(
+                            "Delete for everyone",
+                            style: TextStyle(color: kErrorColor),
+                          ),
+                          onTap: () async {
+                            Navigator.pop(sheetCtx);
+                            await FirebaseChatService.deleteMessageForEveryone(
+                              roomId: widget.chatroom.id,
+                              messageId: msg.id,
+                            );
+                          },
+                        ),
+                    ],
+                  ],
                 ),
-            ],
-          ),
-        ),
-      ),
+              ),
+            );
+          },
+        );
+      },
     );
   }
 
@@ -1183,31 +1255,6 @@ class _CloudChatPaneState extends State<CloudChatPane> {
                       ),
                     ),
                     IconButton.filledTonal(
-                      icon: const Icon(Icons.photo_library_outlined, size: 20),
-                      tooltip: "Chat media, links & docs",
-                      onPressed: () => showChatMediaDialog(context, room),
-                    ),
-                    const SizedBox(width: 6),
-                    IconButton.filledTonal(
-                      icon: Icon(
-                        _isSearchingInChat ? Icons.close : Icons.search,
-                        size: 20,
-                      ),
-                      tooltip: _isSearchingInChat
-                          ? "Close search"
-                          : "Search in chat",
-                      onPressed: () {
-                        setState(() {
-                          _isSearchingInChat = !_isSearchingInChat;
-                          if (!_isSearchingInChat) {
-                            _inChatSearchQuery = '';
-                            _inChatSearchController.clear();
-                          }
-                        });
-                      },
-                    ),
-                    const SizedBox(width: 6),
-                    IconButton.filledTonal(
                       icon: const Icon(Icons.call_outlined, size: 20),
                       tooltip: "Audio call",
                       onPressed: () => _placeCall(isVideo: false),
@@ -1219,10 +1266,65 @@ class _CloudChatPaneState extends State<CloudChatPane> {
                       onPressed: () => _placeCall(isVideo: true),
                     ),
                     const SizedBox(width: 6),
-                    IconButton.filledTonal(
-                      icon: const Icon(Icons.info_outline, size: 20),
-                      tooltip: room.isGroup ? "Group settings" : "Chat info",
-                      onPressed: () => _showRoomSettingsDialog(room),
+                    PopupMenuButton<String>(
+                      tooltip: "More options",
+                      icon: const Icon(Icons.more_vert, size: 21),
+                      onSelected: (value) {
+                        if (value == 'search') {
+                          setState(() {
+                            _isSearchingInChat = !_isSearchingInChat;
+                            if (!_isSearchingInChat) {
+                              _inChatSearchQuery = '';
+                              _inChatSearchController.clear();
+                            }
+                          });
+                        } else if (value == 'media') {
+                          showChatMediaDialog(context, room);
+                        } else if (value == 'info') {
+                          _showRoomSettingsDialog(room);
+                        }
+                      },
+                      itemBuilder: (context) => [
+                        PopupMenuItem(
+                          value: 'search',
+                          child: Row(
+                            children: [
+                              Icon(
+                                _isSearchingInChat ? Icons.close : Icons.search,
+                                size: 19,
+                              ),
+                              const SizedBox(width: 10),
+                              Text(
+                                _isSearchingInChat
+                                    ? "Close search"
+                                    : "Search in chat",
+                              ),
+                            ],
+                          ),
+                        ),
+                        const PopupMenuItem(
+                          value: 'media',
+                          child: Row(
+                            children: [
+                              Icon(Icons.photo_library_outlined, size: 19),
+                              SizedBox(width: 10),
+                              Text("Media, Links & Docs"),
+                            ],
+                          ),
+                        ),
+                        PopupMenuItem(
+                          value: 'info',
+                          child: Row(
+                            children: [
+                              const Icon(Icons.info_outline, size: 19),
+                              const SizedBox(width: 10),
+                              Text(room.isGroup
+                                  ? "Group settings"
+                                  : "Chat info & theme"),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                     const SizedBox(width: 4),
                   ],
@@ -1532,6 +1634,14 @@ class _CloudChatPaneState extends State<CloudChatPane> {
                             Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
+                                if (msg.starredBy.contains(myUid)) ...[
+                                  const Icon(
+                                    Icons.star_rounded,
+                                    size: 12,
+                                    color: kWarninngColor,
+                                  ),
+                                  const SizedBox(width: 3),
+                                ],
                                 Text(
                                   _formatClockTime(msg.createdAt),
                                   style: TextStyle(
@@ -1774,36 +1884,26 @@ class _CloudChatPaneState extends State<CloudChatPane> {
                             child: Row(
                               children: [
                                 IconButton(
+                                  tooltip: "Emojis & Stickers",
                                   icon: Icon(
-                                    _showEmojiPicker
+                                    (_showEmojiPicker || _showStickerPicker)
                                         ? Icons.keyboard_alt_outlined
                                         : Icons
                                             .sentiment_satisfied_alt_outlined,
-                                    color: _showEmojiPicker
-                                        ? kPrimaryColor
-                                        : colors.textMuted,
+                                    color:
+                                        (_showEmojiPicker || _showStickerPicker)
+                                            ? kPrimaryColor
+                                            : colors.textMuted,
                                   ),
                                   onPressed: () {
                                     setState(() {
-                                      _showEmojiPicker = !_showEmojiPicker;
-                                      if (_showEmojiPicker) {
-                                        _showStickerPicker = false;
-                                      }
-                                    });
-                                  },
-                                ),
-                                IconButton(
-                                  icon: Icon(
-                                    Icons.sticky_note_2_outlined,
-                                    color: _showStickerPicker
-                                        ? kPrimaryColor
-                                        : colors.textMuted,
-                                  ),
-                                  onPressed: () {
-                                    setState(() {
-                                      _showStickerPicker = !_showStickerPicker;
-                                      if (_showStickerPicker) {
+                                      if (_showEmojiPicker ||
+                                          _showStickerPicker) {
                                         _showEmojiPicker = false;
+                                        _showStickerPicker = false;
+                                      } else {
+                                        _showEmojiPicker = true;
+                                        _showStickerPicker = false;
                                       }
                                     });
                                   },
@@ -1860,13 +1960,61 @@ class _CloudChatPaneState extends State<CloudChatPane> {
                     ),
             ),
           ),
-          if (_showEmojiPicker)
-            EmojiPickerPanel(
-              onEmojiSelected: _insertEmoji,
-              onBackspace: _handleBackspace,
+          if (_showEmojiPicker || _showStickerPicker)
+            Container(
+              color: colors.surface,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      border: Border(top: BorderSide(color: colors.border)),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        ChoiceChip(
+                          label: const Text("Emojis"),
+                          avatar: const Icon(
+                            Icons.sentiment_satisfied_alt_outlined,
+                            size: 16,
+                          ),
+                          selected: _showEmojiPicker,
+                          onSelected: (_) => setState(() {
+                            _showEmojiPicker = true;
+                            _showStickerPicker = false;
+                          }),
+                        ),
+                        const SizedBox(width: 10),
+                        ChoiceChip(
+                          label: const Text("Stickers"),
+                          avatar: const Icon(
+                            Icons.sticky_note_2_outlined,
+                            size: 16,
+                          ),
+                          selected: _showStickerPicker,
+                          onSelected: (_) => setState(() {
+                            _showEmojiPicker = false;
+                            _showStickerPicker = true;
+                          }),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (_showEmojiPicker)
+                    EmojiPickerPanel(
+                      onEmojiSelected: _insertEmoji,
+                      onBackspace: _handleBackspace,
+                    )
+                  else
+                    StickerPickerPanel(onStickerSelected: _sendSticker),
+                ],
+              ),
             ),
-          if (_showStickerPicker)
-            StickerPickerPanel(onStickerSelected: _sendSticker),
         ],
       ),
         );

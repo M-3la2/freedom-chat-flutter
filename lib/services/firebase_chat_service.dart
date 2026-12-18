@@ -233,6 +233,7 @@ class CloudMessage {
   final int? fileSizeBytes;
   final Map<String, String> reactions;
   final List<String> seenBy;
+  final List<String> starredBy;
   final String? replyToText;
   final String? replyToSender;
   final bool isDeleted;
@@ -251,6 +252,7 @@ class CloudMessage {
     this.fileSizeBytes,
     this.reactions = const {},
     this.seenBy = const [],
+    this.starredBy = const [],
     this.replyToText,
     this.replyToSender,
     this.isDeleted = false,
@@ -277,6 +279,8 @@ class CloudMessage {
       ),
       seenBy:
           List<String>.from((data['seenBy'] as List<dynamic>?) ?? const []),
+      starredBy:
+          List<String>.from((data['starredBy'] as List<dynamic>?) ?? const []),
       replyToText: data['replyToText'] as String?,
       replyToSender: data['replyToSender'] as String?,
       isDeleted: (data['isDeleted'] as bool?) ?? false,
@@ -1342,6 +1346,55 @@ class FirebaseChatService {
     try {
       await batch.commit();
     } catch (_) {}
+  }
+
+  /// Toggle star/unstar on a message for the current user
+  static Future<void> toggleStarMessage({
+    required String roomId,
+    required String messageId,
+    required bool isCurrentlyStarred,
+  }) async {
+    final myUid = currentUid;
+    if (!isReady || myUid == null) return;
+    await _db
+        .collection('chatrooms')
+        .doc(roomId)
+        .collection('messages')
+        .doc(messageId)
+        .update({
+      'starredBy': isCurrentlyStarred
+          ? FieldValue.arrayRemove([myUid])
+          : FieldValue.arrayUnion([myUid]),
+    });
+  }
+
+  /// Fetch all starred messages across all user's chatrooms
+  static Future<List<({CloudChatroom room, CloudMessage message})>>
+      fetchStarredMessages() async {
+    final myUid = currentUid;
+    if (!isReady || myUid == null) return const [];
+    final results = <({CloudChatroom room, CloudMessage message})>[];
+    try {
+      final rooms = await watchMyChatrooms().first;
+      await Future.wait(rooms.map((room) async {
+        try {
+          final snap = await _db
+              .collection('chatrooms')
+              .doc(room.id)
+              .collection('messages')
+              .where('starredBy', arrayContains: myUid)
+              .get();
+          for (final doc in snap.docs) {
+            final msg = CloudMessage.fromDoc(doc);
+            if (!msg.isDeleted) {
+              results.add((room: room, message: msg));
+            }
+          }
+        } catch (_) {}
+      }));
+    } catch (_) {}
+    results.sort((a, b) => b.message.createdAt.compareTo(a.message.createdAt));
+    return results;
   }
 
   /// WhatsApp-style "Delete for everyone" tombstone

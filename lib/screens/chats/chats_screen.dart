@@ -14,6 +14,7 @@ import '../messages/message_screen.dart';
 import '../people/people_tab.dart';
 import '../profile/profile_tab.dart';
 import '../settings/whatsapp_settings_dialog.dart';
+import '../starred/starred_messages_pane.dart';
 import '../stories/stories_widgets.dart';
 import 'components/body.dart';
 
@@ -27,6 +28,7 @@ class ChatsScreen extends StatefulWidget {
 class _ChatsScreenState extends State<ChatsScreen> {
   int _selectedIndex = 0;
   bool _isSearching = false;
+  bool _showMoreSection = true;
   String _searchQuery = '';
   Chat? _selectedChat = chatsData.isNotEmpty ? chatsData.first : null;
   CloudChatroom? _selectedCloudRoom;
@@ -41,6 +43,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
     "AI Assistant",
     "Archived",
     "Stories",
+    "Starred",
   ];
 
   @override
@@ -489,6 +492,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
               showInlineHeader: true,
               archivedOnly: isArchivedView,
               showLocalChats: false,
+              onOpenArchived: () => setState(() => _selectedIndex = 6),
               onAddContact: _showAddContactDialog,
               onCreateGroup: _showCreateGroupDialog,
               onSearchChanged: (value) => setState(() => _searchQuery = value),
@@ -550,6 +554,15 @@ class _ChatsScreenState extends State<ChatsScreen> {
       );
     } else if (_selectedIndex == 7) {
       mainContent = const StoriesTabPane();
+    } else if (_selectedIndex == 8) {
+      mainContent = StarredMessagesPane(
+        onOpenRoom: (room) {
+          setState(() {
+            _selectedCloudRoom = room;
+            _selectedIndex = 0;
+          });
+        },
+      );
     } else {
       mainContent = Column(
         children: [
@@ -687,18 +700,58 @@ class _ChatsScreenState extends State<ChatsScreen> {
                     selected: _selectedIndex == 5,
                     onTap: () => setState(() => _selectedIndex = 5),
                   ),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                    child: Divider(height: 1),
+                  const SizedBox(height: 10),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () =>
+                        setState(() => _showMoreSection = !_showMoreSection),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            "More",
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w600,
+                              color: colors.textMuted,
+                            ),
+                          ),
+                          const SizedBox(width: 2),
+                          Icon(
+                            _showMoreSection
+                                ? Icons.keyboard_arrow_down_rounded
+                                : Icons.keyboard_arrow_right_rounded,
+                            size: 14,
+                            color: colors.textMuted,
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
-                  _RailItem(
-                    icon: Icons.archive_outlined,
-                    activeIcon: Icons.archive,
-                    label: "Archive",
-                    badgeCount: appState.archivedRooms.length,
-                    selected: _selectedIndex == 6,
-                    onTap: () => setState(() => _selectedIndex = 6),
-                  ),
+                  if (_showMoreSection) ...[
+                    const SizedBox(height: 4),
+                    _RailItem(
+                      icon: Icons.archive_outlined,
+                      activeIcon: Icons.archive,
+                      label: "Archive",
+                      badgeCount: appState.archivedRooms.length,
+                      selected: _selectedIndex == 6,
+                      onTap: () => setState(() => _selectedIndex = 6),
+                    ),
+                    const SizedBox(height: 6),
+                    _RailItem(
+                      icon: Icons.star_outline_rounded,
+                      activeIcon: Icons.star_rounded,
+                      label: "Starred",
+                      selected: _selectedIndex == 8,
+                      onTap: () => setState(() => _selectedIndex = 8),
+                    ),
+                  ],
                   const Spacer(),
                   IconButton(
                     tooltip:
@@ -787,6 +840,15 @@ class _ChatsScreenState extends State<ChatsScreen> {
         );
       case 7:
         return const StoriesTabPane();
+      case 8:
+        return StarredMessagesPane(
+          onOpenRoom: (room) {
+            setState(() {
+              _selectedCloudRoom = room;
+              _selectedIndex = 0;
+            });
+          },
+        );
       default:
         return Body(searchQuery: _searchQuery);
     }

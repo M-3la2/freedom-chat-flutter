@@ -9,7 +9,6 @@ import '../../../services/firebase_chat_service.dart';
 import '../../../theme.dart';
 import '../../messages/cloud_chat_pane.dart';
 import '../../messages/message_screen.dart';
-import '../../stories/stories_widgets.dart';
 import 'chat_card.dart';
 
 class Body extends StatefulWidget {
@@ -24,6 +23,7 @@ class Body extends StatefulWidget {
     this.showInlineHeader = false,
     this.archivedOnly = false,
     this.showLocalChats = true,
+    this.onOpenArchived,
     this.onAddContact,
     this.onCreateGroup,
   });
@@ -37,6 +37,7 @@ class Body extends StatefulWidget {
   final bool showInlineHeader;
   final bool archivedOnly;
   final bool showLocalChats;
+  final VoidCallback? onOpenArchived;
   final VoidCallback? onAddContact;
   final VoidCallback? onCreateGroup;
 
@@ -144,8 +145,42 @@ class _BodyState extends State<Body> {
             ),
           ),
           Divider(height: 1, color: colors.border),
-          if (!widget.archivedOnly) ...[
-            const StoriesTray(),
+          if (!widget.archivedOnly && widget.onOpenArchived != null) ...[
+            InkWell(
+              onTap: widget.onOpenArchived,
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.archive_outlined,
+                      size: 19,
+                      color: colors.textMuted,
+                    ),
+                    const SizedBox(width: 14),
+                    Text(
+                      "Archived",
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w600,
+                        color: colors.textPrimary,
+                      ),
+                    ),
+                    const Spacer(),
+                    if (appState.archivedRooms.isNotEmpty)
+                      Text(
+                        "${appState.archivedRooms.length}",
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: colors.textMuted,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
             Divider(height: 1, color: colors.border),
           ],
           Expanded(

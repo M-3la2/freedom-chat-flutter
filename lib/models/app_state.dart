@@ -118,6 +118,9 @@ class AppState extends ChangeNotifier {
   final Map<String, String> chatThemes = {};
   final Set<String> archivedRooms = {};
   final Set<String> mutedRooms = {};
+  final Set<String> pinnedRooms = {};
+  final Set<String> favoriteRooms = {};
+  final Set<String> unreadRooms = {};
 
   double get chatFontScale => switch (chatFontSize) {
         'Small' => 0.9,
@@ -146,6 +149,9 @@ class AppState extends ChangeNotifier {
         'chatThemes': Map<String, String>.from(chatThemes),
         'archivedRooms': archivedRooms.toList(),
         'mutedRooms': mutedRooms.toList(),
+        'pinnedRooms': pinnedRooms.toList(),
+        'favoriteRooms': favoriteRooms.toList(),
+        'unreadRooms': unreadRooms.toList(),
         'themeMode': themeMode.name,
       };
 
@@ -195,6 +201,24 @@ class AppState extends ChangeNotifier {
         ..clear()
         ..addAll(muted.map((e) => '$e'));
     }
+    final pinned = json['pinnedRooms'];
+    if (pinned is List) {
+      pinnedRooms
+        ..clear()
+        ..addAll(pinned.map((e) => '$e'));
+    }
+    final favs = json['favoriteRooms'];
+    if (favs is List) {
+      favoriteRooms
+        ..clear()
+        ..addAll(favs.map((e) => '$e'));
+    }
+    final unread = json['unreadRooms'];
+    if (unread is List) {
+      unreadRooms
+        ..clear()
+        ..addAll(unread.map((e) => '$e'));
+    }
     final mode = json['themeMode'] as String?;
     if (mode != null) {
       themeMode = ThemeMode.values.firstWhere(
@@ -233,6 +257,31 @@ class AppState extends ChangeNotifier {
   void toggleMuted(String roomId) {
     updateSettings(() {
       if (!mutedRooms.remove(roomId)) mutedRooms.add(roomId);
+    });
+  }
+
+  void togglePinned(String roomId) {
+    updateSettings(() {
+      if (!pinnedRooms.remove(roomId)) pinnedRooms.add(roomId);
+    });
+  }
+
+  void toggleFavorite(String roomId) {
+    updateSettings(() {
+      if (!favoriteRooms.remove(roomId)) favoriteRooms.add(roomId);
+    });
+  }
+
+  void toggleUnread(String roomId) {
+    updateSettings(() {
+      if (!unreadRooms.remove(roomId)) unreadRooms.add(roomId);
+    });
+  }
+
+  void markRoomRead(String roomId) {
+    if (!unreadRooms.contains(roomId)) return;
+    updateSettings(() {
+      unreadRooms.remove(roomId);
     });
   }
 

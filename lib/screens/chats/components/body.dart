@@ -45,8 +45,10 @@ class Body extends StatefulWidget {
   State<Body> createState() => _BodyState();
 }
 
+enum _ChatFilter { all, unread, favorites, groups }
+
 class _BodyState extends State<Body> {
-  bool _showActiveOnly = false;
+  _ChatFilter _filter = _ChatFilter.all;
   late Stream<List<CloudChatroom>> _cloudRoomsStream;
 
   @override
@@ -62,7 +64,13 @@ class _BodyState extends State<Body> {
     final visibleChats = (!widget.showLocalChats || widget.archivedOnly)
         ? const <Chat>[]
         : chatsData.where((chat) {
-            if (_showActiveOnly && !chat.isActive) return false;
+            if (_filter == _ChatFilter.groups ||
+                _filter == _ChatFilter.unread) {
+              return false;
+            }
+            if (_filter == _ChatFilter.favorites && !chat.isPinned) {
+              return false;
+            }
             if (query.isNotEmpty &&
                 !chat.name.toLowerCase().contains(query) &&
                 !chat.lastMessage.toLowerCase().contains(query)) {
@@ -99,7 +107,7 @@ class _BodyState extends State<Body> {
                   if (!widget.archivedOnly && widget.onAddContact != null)
                     IconButton.filledTonal(
                       icon: const Icon(Icons.person_add_alt_1_outlined, size: 20),
-                      tooltip: "Add user by email",
+                      tooltip: "Add user",
                       onPressed: widget.onAddContact,
                     ),
                 ],
@@ -126,24 +134,45 @@ class _BodyState extends State<Body> {
                 ),
               ),
             ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 4, 14, 10),
-            child: Row(
-              children: [
-                FillOutlineButton(
-                  press: () => setState(() => _showActiveOnly = false),
-                  text: "Recent Message",
-                  isFilled: !_showActiveOnly,
+          if (!widget.archivedOnly)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 2, 14, 10),
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    FillOutlineButton(
+                      press: () => setState(() => _filter = _ChatFilter.all),
+                      text: "All",
+                      isFilled: _filter == _ChatFilter.all,
+                    ),
+                    const SizedBox(width: 6),
+                    FillOutlineButton(
+                      press: () => setState(() => _filter = _ChatFilter.unread),
+                      text: appState.unreadRooms.isEmpty
+                          ? "Unread"
+                          : "Unread ${appState.unreadRooms.length}",
+                      isFilled: _filter == _ChatFilter.unread,
+                    ),
+                    const SizedBox(width: 6),
+                    FillOutlineButton(
+                      press: () =>
+                          setState(() => _filter = _ChatFilter.favorites),
+                      text: appState.favoriteRooms.isEmpty
+                          ? "Favorites"
+                          : "Favorites ${appState.favoriteRooms.length}",
+                      isFilled: _filter == _ChatFilter.favorites,
+                    ),
+                    const SizedBox(width: 6),
+                    FillOutlineButton(
+                      press: () => setState(() => _filter = _ChatFilter.groups),
+                      text: "Groups",
+                      isFilled: _filter == _ChatFilter.groups,
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 8),
-                FillOutlineButton(
-                  press: () => setState(() => _showActiveOnly = true),
-                  text: "Active",
-                  isFilled: _showActiveOnly,
-                ),
-              ],
+              ),
             ),
-          ),
           Divider(height: 1, color: colors.border),
           if (!widget.archivedOnly && widget.onOpenArchived != null) ...[
             InkWell(
@@ -191,13 +220,32 @@ class _BodyState extends State<Body> {
                 final cloudRooms = (cloudSnap.data ?? const []).where((room) {
                   final isArchived = appState.archivedRooms.contains(room.id);
                   if (widget.archivedOnly != isArchived) return false;
+                  if (!widget.archivedOnly) {
+                    if (_filter == _ChatFilter.unread &&
+                        !appState.unreadRooms.contains(room.id)) {
+                      return false;
+                    }
+                    if (_filter == _ChatFilter.favorites &&
+                        !appState.favoriteRooms.contains(room.id)) {
+                      return false;
+                    }
+                    if (_filter == _ChatFilter.groups && !room.isGroup) {
+                      return false;
+                    }
+                  }
                   if (query.isEmpty) return true;
                   return room
                           .displayName(myUid)
                           .toLowerCase()
                           .contains(query) ||
                       room.lastMessage.toLowerCase().contains(query);
-                }).toList();
+                }).toList()
+                  ..sort((a, b) {
+                    final aPinned = appState.pinnedRooms.contains(a.id);
+                    final bPinned = appState.pinnedRooms.contains(b.id);
+                    if (aPinned != bPinned) return aPinned ? -1 : 1;
+                    return b.updatedAt.compareTo(a.updatedAt);
+                  });
 
                 if (cloudRooms.isEmpty && visibleChats.isEmpty) {
                   return Center(
@@ -243,6 +291,10 @@ class _BodyState extends State<Body> {
                       ...cloudRooms.map((room) {
                         final isSelected =
                             widget.selectedCloudRoom?.id == room.id;
+                        final isPinned = appState.pinnedRooms.contains(room.id);
+                        final isFavorite =
+                            appState.favoriteRooms.contains(room.id);
+                        final isUnread = appState.unreadRooms.contains(room.id);
                         return Padding(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 10,
@@ -256,6 +308,7 @@ class _BodyState extends State<Body> {
                             child: InkWell(
                               borderRadius: BorderRadius.circular(kRadiusMd),
                               onTap: () {
+                                appState.markRoomRead(room.id);
                                 if (widget.onSelectCloudRoom != null) {
                                   widget.onSelectCloudRoom!(room);
                                 } else {
@@ -297,6 +350,22 @@ class _BodyState extends State<Body> {
                                         children: [
                                           Row(
                                             children: [
+                                              if (isPinned) ...[
+                                                Icon(
+                                                  Icons.push_pin_rounded,
+                                                  size: 13,
+                                                  color: colors.textMuted,
+                                                ),
+                                                const SizedBox(width: 4),
+                                              ],
+                                              if (isFavorite) ...[
+                                                const Icon(
+                                                  Icons.favorite,
+                                                  size: 13,
+                                                  color: kErrorColor,
+                                                ),
+                                                const SizedBox(width: 4),
+                                              ],
                                               Expanded(
                                                 child: Text(
                                                   room.displayName(myUid),
@@ -305,11 +374,26 @@ class _BodyState extends State<Body> {
                                                       TextOverflow.ellipsis,
                                                   style: TextStyle(
                                                     fontSize: 15,
-                                                    fontWeight: FontWeight.w600,
+                                                    fontWeight: isUnread
+                                                        ? FontWeight.w800
+                                                        : FontWeight.w600,
                                                     color: colors.textPrimary,
                                                   ),
                                                 ),
                                               ),
+                                              if (isUnread) ...[
+                                                Container(
+                                                  width: 9,
+                                                  height: 9,
+                                                  margin: const EdgeInsets.only(
+                                                      right: 6),
+                                                  decoration:
+                                                      const BoxDecoration(
+                                                    color: kAccentOnlineColor,
+                                                    shape: BoxShape.circle,
+                                                  ),
+                                                ),
+                                              ],
                                               Container(
                                                 padding:
                                                     const EdgeInsets.symmetric(
@@ -348,28 +432,110 @@ class _BodyState extends State<Body> {
                                             overflow: TextOverflow.ellipsis,
                                             style: TextStyle(
                                               fontSize: 13,
-                                              color: colors.textMuted,
+                                              fontWeight: isUnread
+                                                  ? FontWeight.w600
+                                                  : FontWeight.w400,
+                                              color: isUnread
+                                                  ? colors.textPrimary
+                                                  : colors.textMuted,
                                             ),
                                           ),
                                         ],
                                       ),
                                     ),
-                                    const SizedBox(width: 4),
-                                    IconButton(
+                                    const SizedBox(width: 2),
+                                    PopupMenuButton<String>(
                                       icon: Icon(
-                                        widget.archivedOnly
-                                            ? Icons.unarchive_outlined
-                                            : Icons.archive_outlined,
-                                        size: 17,
+                                        Icons.more_horiz,
+                                        size: 18,
                                         color: colors.textMuted,
                                       ),
-                                      tooltip: widget.archivedOnly
-                                          ? "Unarchive"
-                                          : "Archive",
-                                      visualDensity: VisualDensity.compact,
-                                      onPressed: () {
-                                        appState.toggleArchived(room.id);
+                                      tooltip: "Chat actions",
+                                      padding: EdgeInsets.zero,
+                                      onSelected: (action) {
+                                        if (action == 'pin') {
+                                          appState.togglePinned(room.id);
+                                        } else if (action == 'fav') {
+                                          appState.toggleFavorite(room.id);
+                                        } else if (action == 'unread') {
+                                          appState.toggleUnread(room.id);
+                                        } else if (action == 'archive') {
+                                          appState.toggleArchived(room.id);
+                                        }
                                       },
+                                      itemBuilder: (_) => [
+                                        PopupMenuItem(
+                                          value: 'pin',
+                                          child: Row(
+                                            children: [
+                                              Icon(
+                                                isPinned
+                                                    ? Icons.push_pin_outlined
+                                                    : Icons.push_pin,
+                                                size: 18,
+                                              ),
+                                              const SizedBox(width: 10),
+                                              Text(isPinned
+                                                  ? "Unpin chat"
+                                                  : "Pin chat"),
+                                            ],
+                                          ),
+                                        ),
+                                        PopupMenuItem(
+                                          value: 'fav',
+                                          child: Row(
+                                            children: [
+                                              Icon(
+                                                isFavorite
+                                                    ? Icons.favorite
+                                                    : Icons.favorite_border,
+                                                size: 18,
+                                                color: isFavorite
+                                                    ? kErrorColor
+                                                    : null,
+                                              ),
+                                              const SizedBox(width: 10),
+                                              Text(isFavorite
+                                                  ? "Remove from Favorites"
+                                                  : "Add to Favorites"),
+                                            ],
+                                          ),
+                                        ),
+                                        PopupMenuItem(
+                                          value: 'unread',
+                                          child: Row(
+                                            children: [
+                                              Icon(
+                                                isUnread
+                                                    ? Icons.mark_chat_read_outlined
+                                                    : Icons.mark_chat_unread_outlined,
+                                                size: 18,
+                                              ),
+                                              const SizedBox(width: 10),
+                                              Text(isUnread
+                                                  ? "Mark as read"
+                                                  : "Mark as unread"),
+                                            ],
+                                          ),
+                                        ),
+                                        PopupMenuItem(
+                                          value: 'archive',
+                                          child: Row(
+                                            children: [
+                                              Icon(
+                                                widget.archivedOnly
+                                                    ? Icons.unarchive_outlined
+                                                    : Icons.archive_outlined,
+                                                size: 18,
+                                              ),
+                                              const SizedBox(width: 10),
+                                              Text(widget.archivedOnly
+                                                  ? "Unarchive"
+                                                  : "Archive"),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ],
                                 ),

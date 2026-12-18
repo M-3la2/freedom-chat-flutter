@@ -234,6 +234,7 @@ class CloudMessage {
   final Map<String, String> reactions;
   final List<String> seenBy;
   final List<String> starredBy;
+  final List<String> deletedFor;
   final String? replyToText;
   final String? replyToSender;
   final bool isDeleted;
@@ -253,6 +254,7 @@ class CloudMessage {
     this.reactions = const {},
     this.seenBy = const [],
     this.starredBy = const [],
+    this.deletedFor = const [],
     this.replyToText,
     this.replyToSender,
     this.isDeleted = false,
@@ -281,6 +283,8 @@ class CloudMessage {
           List<String>.from((data['seenBy'] as List<dynamic>?) ?? const []),
       starredBy:
           List<String>.from((data['starredBy'] as List<dynamic>?) ?? const []),
+      deletedFor:
+          List<String>.from((data['deletedFor'] as List<dynamic>?) ?? const []),
       replyToText: data['replyToText'] as String?,
       replyToSender: data['replyToSender'] as String?,
       isDeleted: (data['isDeleted'] as bool?) ?? false,
@@ -1395,6 +1399,23 @@ class FirebaseChatService {
     } catch (_) {}
     results.sort((a, b) => b.message.createdAt.compareTo(a.message.createdAt));
     return results;
+  }
+
+  /// WhatsApp-style "Delete for me" — hides the message only for the current user
+  static Future<void> deleteMessageForMe({
+    required String roomId,
+    required String messageId,
+  }) async {
+    final myUid = currentUid;
+    if (!isReady || myUid == null) return;
+    await _db
+        .collection('chatrooms')
+        .doc(roomId)
+        .collection('messages')
+        .doc(messageId)
+        .update({
+      'deletedFor': FieldValue.arrayUnion([myUid]),
+    });
   }
 
   /// WhatsApp-style "Delete for everyone" tombstone

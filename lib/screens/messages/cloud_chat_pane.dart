@@ -292,6 +292,23 @@ class _CloudChatPaneState extends State<CloudChatPane> {
                           );
                         },
                       ),
+                      ListTile(
+                        leading: const Icon(
+                          Icons.visibility_off_outlined,
+                          color: kErrorColor,
+                        ),
+                        title: const Text(
+                          "Delete for me",
+                          style: TextStyle(color: kErrorColor),
+                        ),
+                        onTap: () async {
+                          Navigator.pop(sheetCtx);
+                          await FirebaseChatService.deleteMessageForMe(
+                            roomId: widget.chatroom.id,
+                            messageId: msg.id,
+                          );
+                        },
+                      ),
                       if (isMine)
                         ListTile(
                           leading: const Icon(
@@ -1062,6 +1079,54 @@ class _CloudChatPaneState extends State<CloudChatPane> {
                           }).toList(),
                         ),
                         const SizedBox(height: 10),
+                        // Pin & Favorite quick actions
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: () {
+                                  appState.togglePinned(room.id);
+                                  setDialogState(() {});
+                                },
+                                icon: Icon(
+                                  appState.pinnedRooms.contains(room.id)
+                                      ? Icons.push_pin
+                                      : Icons.push_pin_outlined,
+                                  size: 17,
+                                ),
+                                label: Text(
+                                  appState.pinnedRooms.contains(room.id)
+                                      ? "Unpin"
+                                      : "Pin chat",
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: () {
+                                  appState.toggleFavorite(room.id);
+                                  setDialogState(() {});
+                                },
+                                icon: Icon(
+                                  appState.favoriteRooms.contains(room.id)
+                                      ? Icons.favorite
+                                      : Icons.favorite_border,
+                                  size: 17,
+                                  color: appState.favoriteRooms.contains(room.id)
+                                      ? kErrorColor
+                                      : null,
+                                ),
+                                label: Text(
+                                  appState.favoriteRooms.contains(room.id)
+                                      ? "Favorited"
+                                      : "Favorite",
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
                         // Archive & Mute quick actions
                         Row(
                           children: [
@@ -1407,7 +1472,9 @@ class _CloudChatPaneState extends State<CloudChatPane> {
                     !snapshot.hasData) {
                   return const Center(child: CircularProgressIndicator());
                 }
-                final allMessages = snapshot.data ?? const <CloudMessage>[];
+                final allMessages = (snapshot.data ?? const <CloudMessage>[])
+                    .where((m) => !m.deletedFor.contains(myUid))
+                    .toList();
                 if (allMessages.isNotEmpty) {
                   FirebaseChatService.markMessagesSeen(
                     widget.chatroom.id,

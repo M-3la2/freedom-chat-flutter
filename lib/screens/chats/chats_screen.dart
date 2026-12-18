@@ -875,7 +875,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
                   backgroundColor: kPrimaryColor,
                   foregroundColor: Colors.white,
                   elevation: 1,
-                  tooltip: "Add user by email",
+                  tooltip: "Add user",
                   child: const Icon(Icons.person_add_alt_1_outlined),
                 )
               : null,
